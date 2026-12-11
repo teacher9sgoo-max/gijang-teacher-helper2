@@ -11,7 +11,17 @@
 // 한 번의 요청(실행) 안에서는 같은 스프레드시트를 한 번만 엽니다. openById는 호출할 때마다 수백 ms가 걸립니다.
 var SPREADSHEET_MEMO_ = {};
 function openSpreadsheet_(id) {
-  if (!SPREADSHEET_MEMO_[id]) SPREADSHEET_MEMO_[id] = SpreadsheetApp.openById(id);
+  if (!SPREADSHEET_MEMO_[id]) {
+    try {
+      SPREADSHEET_MEMO_[id] = SpreadsheetApp.openById(id);
+    } catch (error) {
+      // 코드에 적힌 시트 ID가 이 스프레드시트와 다르거나(사본을 만든 경우 등) 접근 권한이 없으면,
+      // 이 앱스크립트가 연결된 스프레드시트를 대신 사용합니다.
+      const active = SpreadsheetApp.getActiveSpreadsheet();
+      if (!active) throw new Error('스프레드시트를 열 권한이 없습니다. 사이트 설정 시트의 시트 주소가 지금 쓰는 스프레드시트 주소와 같은지 확인하세요. (' + errorMessage_(error) + ')');
+      SPREADSHEET_MEMO_[id] = active;
+    }
+  }
   return SPREADSHEET_MEMO_[id];
 }
 
@@ -60,14 +70,34 @@ function clearLoginFails_(loginId) {
   if (cache.get(key)) cache.remove(key);
 }
 
-const ROSTER_SPREADSHEET_ID = '1_qIRbv44zWd9yv4yNzTQ0frXTvILl2-iejzPqhF8i2w';
-const CODE_VERSION = '2026-12-10-review-fix-v1';
+// 스프레드시트 ID를 코드에 고정하지 않습니다. 이 앱스크립트가 연결된(확장 프로그램 → Apps Script로 연)
+// 스프레드시트를 자동으로 사용합니다. 새 스프레드시트를 만들어도 코드만 붙여 넣으면 됩니다.
+const HOME_SPREADSHEET_PROPERTY = 'HOME_SPREADSHEET_ID';
+function homeSpreadsheetId_() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) {
+      const id = active.getId();
+      if (props.getProperty(HOME_SPREADSHEET_PROPERTY) !== id) props.setProperty(HOME_SPREADSHEET_PROPERTY, id);
+      return id;
+    }
+  } catch (e) {}
+  const saved = props.getProperty(HOME_SPREADSHEET_PROPERTY);
+  if (saved) return saved;
+  throw new Error('이 앱스크립트가 스프레드시트에 연결되어 있지 않습니다. 스프레드시트에서 [확장 프로그램 → Apps Script]를 열어 코드를 붙여 넣어 주세요.');
+}
+const CODE_VERSION = '2026-12-11-v13';
 const ROSTER_SHEET_NAME = '교사 아이디 비번';
 const TEACHER_PERMISSION_SHEET_NAME = '교사 권한 관리';
 const ROSTER_SECRET_PROPERTY = 'SHEET_WRITE_SECRET';
 
 /** 스프레드시트를 열 때 상단에 시간표 캐시 관리 메뉴를 표시합니다. */
 function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('⚙️ 처음 설정')
+    .addItem('🧰 필요한 시트 모두 만들기', 'setupAll')
+    .addToUi();
   SpreadsheetApp.getUi()
     .createMenu('🗓️ 시간표 관리')
     .addItem('🔄 시간표 캐시 지금 업데이트', 'menuSyncTimetableCache_')
@@ -91,6 +121,8 @@ function onOpen() {
     .createMenu('📋 명렬표 관리')
     .addItem('📤 학년별 명렬표 엑셀 업로드', 'menuUploadRosterExcel_')
     .addItem('🔄 전체 명렬표 다시 만들기', 'rebuildAllRosterSheet_')
+    .addSeparator()
+    .addItem('👥 교직원 명렬 한글 업로드', 'menuUploadStaffRosterHwp_')
     .addToUi();
   SpreadsheetApp.getUi()
     .createMenu('🔗 사이트 설정 관리')
@@ -167,14 +199,14 @@ function menuShowTimetableSyncStatus_() {
 
 const SITE_CONFIG_PROPERTY = 'GIJANG_SITE_CONFIG_V1';
 const SITE_CONFIG_DEFAULTS = {
-  sheetId: ROSTER_SPREADSHEET_ID,
+  sheetId: '', // 비워 두면 연결된 스프레드시트를 사용합니다.
   // ⚠️ 2026-09-23: "새 배포"로 다시 배포하면서 주소가 또 바뀌었습니다(AKfycby4cP... → AKfycbyCHl...).
   // '사이트 설정' 시트가 새로 만들어질 때 이 값이 그대로 들어가는데, 예전 주소로 채워지면
   // '바로가기 사이트 추가' 등 모든 저장 기능이 실패합니다. index.html의 WRITE_API_URL과
   // dashboard-config.js의 GIJANG_WRITE_API_URL과 항상 같은 값으로 맞춰주세요.
   // (앞으로는 이 주소를 다시 바꾸지 않으려면, "새 배포"가 아니라 기존 배포를
   // "편집(연필 아이콘) → 버전: 새 버전 → 배포"로 갱신하세요. 그래야 /exec 주소가 그대로 유지됩니다.)
-  writeApiUrl: 'https://script.google.com/macros/s/AKfycbyCHlwYSfF1hT_zG4CW8WxilvW5dan03qNvZSv7aSmgwdHJTAZg101NB5OCLXb2NjQ4/exec',
+  writeApiUrl: '', // 새 스프레드시트에서는 비워 둡니다. 배포 후 나온 /exec 주소를 '사이트 설정' 시트에 넣으세요.
   timetableOfficialUrl: 'http://comci.net:4082/th',
   timetableServerUrl: '',
   windowsInstallerUrl: 'https://github.com/teacher9sgoo-max/gijang-teacher-helper/releases/latest',
@@ -189,10 +221,10 @@ const QUICK_LINKS_POSITIONS = ['top', 'right', 'left', 'bottom'];
 function configuredSpreadsheetId_() {
   const value = readSiteConfig_().sheetId;
   if (/^[A-Za-z0-9_-]{20,}$/.test(String(value || ''))) return String(value);
-  return ROSTER_SPREADSHEET_ID;
+  return homeSpreadsheetId_();
 }
 
-// '사이트 설정' 시트는 항상 고정된(ROSTER_SPREADSHEET_ID) 스프레드시트 안에 둡니다.
+// '사이트 설정' 시트는 항상 이 앱스크립트가 연결된 스프레드시트 안에 둡니다.
 // 그래야 설정값 자체가 잘못돼도(예: sheetId를 엉뚱하게 저장) 설정 시트를 계속 찾아서 고칠 수 있습니다.
 const SITE_CONFIG_SHEET_NAME = '사이트 설정';
 const SITE_CONFIG_FIELDS = [
@@ -230,14 +262,14 @@ function extractSheetId_(value) {
 }
 
 function siteConfigSheet_() {
-  const spreadsheet = openSpreadsheet_(ROSTER_SPREADSHEET_ID);
+  const spreadsheet = openSpreadsheet_(homeSpreadsheetId_());
   let sheet = spreadsheet.getSheetByName(SITE_CONFIG_SHEET_NAME);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(SITE_CONFIG_SHEET_NAME);
     sheet.getRange(1, 1, 1, 2).setValues([['항목', '주소/값']]).setFontWeight('bold');
     const seedRows = SITE_CONFIG_FIELDS.map(function(f) {
       const value = f.key === 'sheetId'
-        ? ('https://docs.google.com/spreadsheets/d/' + ROSTER_SPREADSHEET_ID + '/edit')
+        ? ('https://docs.google.com/spreadsheets/d/' + homeSpreadsheetId_() + '/edit')
         : String(SITE_CONFIG_DEFAULTS[f.key] || '');
       return [f.label, value];
     });
@@ -501,7 +533,7 @@ function doGet(e) {
     const data = { success: true, config: readSiteConfig_() };
     return jsonp_(data, callback);
   }
-  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload'] }, callback);
+  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload', 'staffRosterUpload'] }, callback);
 }
 
 /** 카드 뽑기 게임 화면 (HtmlService). Apps Script 편집기에서 HTML 파일 'draw-game'을 만들고 draw-game.html 내용을 붙여 넣어야 합니다. */
@@ -537,6 +569,7 @@ function doPost(e) {
     if (action === 'memberSave') return memberSave_(request);
     if (action === 'memberDelete') return memberDelete_(request);
     if (action === 'rosterUpload') return rosterUploadWeb_(request);
+    if (action === 'staffRosterUpload') return staffRosterUploadWeb_(request);
     requireSecret_(request.secret);
 
     const lock = LockService.getScriptLock();
@@ -994,7 +1027,6 @@ function diagnoseAndSyncTimetableCache_20260826() {
 
 
 /* ---------------- 수업 진도 구글 시트 동기화 ---------------- */
-const PROGRESS_SPREADSHEET_ID = ROSTER_SPREADSHEET_ID;
 const PROGRESS_SHEET_NAME = '수업 진도';
 
 function appendProgress_(request) {
@@ -1799,13 +1831,12 @@ function excelColumnIndex_(cellRef) {
  */
 function hidePrivateRecordSheets() {
   const spreadsheet = openSpreadsheet_(configuredSpreadsheetId_());
-  const me = Session.getEffectiveUser();
   PRIVATE_RECORD_SHEETS.forEach(function(name) {
     const sheet = spreadsheet.getSheetByName(name);
     if (!sheet) return;
     const protection = sheet.protect().setDescription(name + ' - 교사 개인 기록(앱에서 본인 기록만 조회)');
-    protection.addEditor(me);
-    protection.removeEditors(protection.getEditors().filter(function(u) { return u.getEmail() !== me.getEmail(); }));
+    // 소유자는 항상 편집자로 남으므로, 나머지 편집자만 제거합니다. (Session 사용 안 함 → 추가 권한 승인 불필요)
+    protection.removeEditors(protection.getEditors());
     if (protection.canDomainEdit()) protection.setDomainEdit(false);
     sheet.hideSheet();
   });
@@ -1887,4 +1918,518 @@ function extractRosterStudents_(rows, fileName) {
     summary.grades.push({ grade: g, count: list.length, boys: boys, girls: girls, classes: Object.keys(classes).sort(function(a, b) { return Number(a) - Number(b); }).map(function(k) { return { cls: k, count: classes[k] }; }) });
   });
   return { byGrade: byGrade, summary: summary };
+}
+
+
+/* ---------------- 교직원 명렬 한글(.hwp/.hwpx) 업로드 ---------------- */
+// 한글 파일은 서버(Apps Script)에서 압축을 풀 수 없어서, 브라우저에서 표를 읽고 [성명, 담당, 비고]만 서버로 보냅니다.
+// 표 첫 줄의 '성명(이름)'·'담당(업무·교과·직위 등)'·'비고' 제목으로 열을 찾으므로 파일 이름과 관계없이 인식합니다.
+// 표가 좌우 두 단(예: 교원 | 직원)으로 나뉘어 있어도 단마다 읽어 왼쪽 단 → 오른쪽 단 순서로 정리합니다.
+const STAFF_ROSTER_SHEET_NAME = '교직원 명렬';
+const STAFF_ROSTER_HEADER = ['순번', '성명', '담당', '비고'];
+
+function staffRosterSheet_(spreadsheet) {
+  const ss = spreadsheet || openSpreadsheet_(configuredSpreadsheetId_());
+  let sheet = ss.getSheetByName(STAFF_ROSTER_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(STAFF_ROSTER_SHEET_NAME);
+    sheet.getRange(1, 1, 1, STAFF_ROSTER_HEADER.length).setValues([STAFF_ROSTER_HEADER]).setFontWeight('bold').setBackground('#e6efe7');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function normalizeStaffRows_(rows) {
+  if (!Array.isArray(rows)) throw new Error('교직원 명렬 자료 형식이 올바르지 않습니다.');
+  if (rows.length > 500) throw new Error('교직원은 500명까지 올릴 수 있습니다.');
+  const clean = function(v, max) { return normalizeRosterText_(v).replace(/\s+/g, ' ').slice(0, max); };
+  const out = [];
+  rows.forEach(function(row) {
+    if (!Array.isArray(row)) return;
+    let name = clean(row[0], 40);
+    if (/^[가-힣 ]+$/.test(name)) name = name.replace(/ /g, '');
+    const role = clean(row[1], 100), note = clean(row[2], 100);
+    if (!name) return;
+    out.push([out.length + 1, name, role, note]);
+  });
+  if (!out.length) throw new Error('적용할 교직원이 없습니다.');
+  return out;
+}
+
+function writeStaffRoster_(rows) {
+  const list = normalizeStaffRows_(rows);
+  const sheet = staffRosterSheet_();
+  sheet.clearContents();
+  const values = [STAFF_ROSTER_HEADER].concat(list);
+  sheet.getRange(1, 1, values.length, STAFF_ROSTER_HEADER.length).setNumberFormat('@STRING@').setValues(values.map(function(r) { return r.map(String); }));
+  sheet.getRange(1, 1, 1, STAFF_ROSTER_HEADER.length).setFontWeight('bold').setBackground('#e6efe7');
+  sheet.setFrozenRows(1);
+  sheet.autoResizeColumns(1, STAFF_ROSTER_HEADER.length);
+  invalidateSheetCache_([STAFF_ROSTER_SHEET_NAME]);
+  return { count: list.length, sheet: STAFF_ROSTER_SHEET_NAME };
+}
+
+/** 스프레드시트 메뉴 대화상자에서 호출합니다. */
+function uploadStaffRosterRows(rows) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20 * 1000)) throw new Error('다른 명렬표 작업이 진행 중입니다. 잠시 후 다시 시도하세요.');
+  try {
+    const r = writeStaffRoster_(rows);
+    return { success: true, count: r.count, message: "'" + r.sheet + "' 시트에 " + r.count + '명을 정리했습니다.' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 웹 화면(마스터 전용): { action:'staffRosterUpload', loginId, password, rows:[[성명,담당,비고],...] } */
+function staffRosterUploadWeb_(request) {
+  const account = accountWithPermissions_(request.loginId, request.password);
+  if (!account.isMaster) throw new Error('교직원 명렬 업로드는 마스터 계정만 할 수 있습니다.');
+  const result = uploadStaffRosterRows(request.rows);
+  return json_(result);
+}
+
+function menuUploadStaffRosterHwp_() {
+  const html = HtmlService.createHtmlOutput(
+    '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:Arial,"Malgun Gothic",sans-serif;font-size:13px;margin:14px;color:#1f2937}h3{margin:0 0 6px;font-size:16px}.hint{color:#6b7280;font-size:12px;line-height:1.5;margin:0 0 10px}' +
+    '.drop{border:2px dashed #94a3b8;border-radius:10px;padding:16px;text-align:center;background:#f8fafc}.drop.over{border-color:#2563eb;background:#eff6ff}' +
+    'details{margin-top:10px}summary{cursor:pointer;color:#2563eb}textarea{width:100%;height:90px;margin-top:6px;box-sizing:border-box;font-size:12px}' +
+    'button{padding:8px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}button.sub{background:#e5e7eb;color:#111827}button:disabled{opacity:.5}' +
+    '#status{margin-top:10px;font-weight:700}#status.err{color:#b91c1c}.wrap{max-height:250px;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;margin-top:8px;display:none}' +
+    'table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border-bottom:1px solid #f1f5f9;padding:5px 6px;text-align:left}th{background:#f1f5f9;position:sticky;top:0}tr.off td{color:#cbd5e1;text-decoration:line-through}.act{margin-top:10px;display:none;gap:8px;justify-content:flex-end}' +
+    '</style></head><body><h3>👥 교직원 명렬 한글 업로드</h3>' +
+    '<p class="hint">한글(.hwp/.hwpx) 파일의 표에서 <b>성명</b>과 <b>담당</b>을 찾아 \'' + STAFF_ROSTER_SHEET_NAME + '\' 시트에 정리합니다. 미리보기를 확인한 뒤 적용하세요. 적용하면 시트 내용이 이 파일로 <b>모두 바뀝니다</b>.</p>' +
+    '<div id="drop" class="drop">한글 파일을 끌어다 놓거나<br><input id="file" type="file" accept=".hwp,.hwpx"></div>' +
+    '<details><summary>파일이 안 읽히면: 한글에서 표를 복사해 붙여넣기</summary><textarea id="paste" placeholder="한글에서 표 전체를 선택(F5 세 번)하고 복사(Ctrl+C)한 뒤 여기에 붙여넣으세요."></textarea><button class="sub" onclick="readPaste()">붙여넣은 내용 읽기</button></details>' +
+    '<div id="status"></div><div class="wrap" id="wrap"><table><thead><tr><th></th><th>순번</th><th>성명</th><th>담당</th><th>비고</th></tr></thead><tbody id="tb"></tbody></table></div>' +
+    '<div class="act" id="act"><button class="sub" onclick="reset()">다시 선택</button><button id="apply" onclick="apply()">시트에 적용</button></div>' +
+    '<script>(' + staffRosterClientParser_.toString() + ')();</script>' +
+    '<script>var rows=[];function $(i){return document.getElementById(i);}function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c];});}' +
+    'function msg(t,e){var s=$("status");s.textContent=t;s.className=e?"err":"";}' +
+    'function show(r){rows=r.map(function(x){return{v:x,on:true};});var h="";rows.forEach(function(x,i){h+="<tr data-i=\\""+i+"\\"><td><input type=checkbox checked onchange=\\"tg("+i+",this.checked)\\"></td><td>"+(i+1)+"</td><td>"+esc(x.v[0])+"</td><td>"+esc(x.v[1])+"</td><td>"+esc(x.v[2])+"</td></tr>";});$("tb").innerHTML=h;$("wrap").style.display="block";$("act").style.display="flex";cnt();}' +
+    'function cnt(){var n=rows.filter(function(x){return x.on;}).length;msg("인식한 교직원 "+n+"명 (체크를 해제하면 빼고 적용합니다)");}' +
+    'function tg(i,on){rows[i].on=on;document.querySelector("tr[data-i=\\""+i+"\\"]").className=on?"":"off";cnt();}' +
+    'function readFile(f){if(!f)return;msg("파일을 읽는 중입니다...");StaffRosterParser.parseFile(f).then(show).catch(function(e){msg((e&&e.message)||e,true);});}' +
+    'function readPaste(){try{show(StaffRosterParser.parseText($("paste").value));}catch(e){msg(e.message,true);}}' +
+    'function reset(){rows=[];$("tb").innerHTML="";$("wrap").style.display="none";$("act").style.display="none";$("file").value="";msg("");}' +
+    'function apply(){var list=rows.filter(function(x){return x.on;}).map(function(x){return x.v;});if(!list.length){msg("적용할 교직원이 없습니다.",true);return;}var b=$("apply");b.disabled=true;msg("적용 중입니다...");' +
+    'google.script.run.withSuccessHandler(function(x){b.disabled=false;msg("✅ "+((x&&x.message)||"적용했습니다."));$("act").style.display="none";}).withFailureHandler(function(e){b.disabled=false;msg("실패: "+((e&&e.message)||e),true);}).uploadStaffRosterRows(list);}' +
+    '$("file").addEventListener("change",function(){readFile(this.files[0]);});var dz=$("drop");["dragenter","dragover"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.add("over");});});["dragleave","drop"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.remove("over");});});dz.addEventListener("drop",function(e){readFile(e.dataTransfer.files[0]);});' +
+    '</script></body></html>'
+  ).setWidth(560).setHeight(560);
+  SpreadsheetApp.getUi().showModalDialog(html, '👥 교직원 명렬 한글 업로드');
+}
+
+function staffRosterClientParser_() {
+  // 브라우저에서 실행되는 코드입니다. (서버에서는 실행되지 않고, 대화상자·웹 화면에 그대로 넣어 씁니다)
+  // 한글(.hwp 5.x / .hwpx) 파일의 표를 읽어 [성명, 담당, 비고] 목록을 만듭니다.
+  var NAME_HEAD = ['성명', '이름', '교사명', '교직원명', '성함', '직원명', '교원명'];
+  var ROLE_HEAD = /담당|업무|교과|과목|직위|직책|직급|직종|직명|부서|보직|담임|분장/;
+  var NOTE_HEAD = /비고|참고|메모/;
+
+  // 압축 풀기(raw deflate). 한글 파일은 압축 데이터 뒤에 여분 바이트가 붙어 있어 브라우저 기본 기능 대신 직접 풉니다.
+  function inflateRaw(src) {
+    try { return Promise.resolve(inflateSync(src)); } catch (e) { return Promise.reject(new Error('한글 파일 압축을 풀지 못했습니다. 표를 복사해 붙여넣어 주세요.')); }
+  }
+  function inflateSync(src) {
+    var pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), op = 0;
+    function need(n) { if (op + n > out.length) { var nb = new Uint8Array(Math.max(out.length * 2, op + n)); nb.set(out); out = nb; } }
+    function bits(n) { var v = 0; for (var i = 0; i < n; i++) { if (pos >= src.length) throw new Error('eof'); v |= ((src[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; }
+    function build(lens) {
+      var max = 0, i; for (i = 0; i < lens.length; i++) if (lens[i] > max) max = lens[i];
+      var count = new Array(max + 1).fill(0), next = new Array(max + 2).fill(0), map = {};
+      for (i = 0; i < lens.length; i++) if (lens[i]) count[lens[i]]++;
+      var code = 0; for (i = 1; i <= max; i++) { code = (code + count[i - 1]) << 1; next[i] = code; }
+      for (i = 0; i < lens.length; i++) if (lens[i]) { map[lens[i] + ':' + next[lens[i]]] = i; next[lens[i]]++; }
+      return { map: map, max: max };
+    }
+    function sym(t) { var code = 0; for (var len = 1; len <= t.max; len++) { code = (code << 1) | bits(1); var s = t.map[len + ':' + code]; if (s !== undefined) return s; } throw new Error('bad code'); }
+    var LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+    var DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+    var fixedL = null, fixedD = null, last = 0;
+    while (!last) {
+      last = bits(1); var type = bits(2);
+      if (type === 0) {
+        if (bit) { bit = 0; pos++; }
+        var len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        need(len); out.set(src.subarray(pos, pos + len), op); op += len; pos += len; continue;
+      }
+      var lt, dt;
+      if (type === 1) {
+        if (!fixedL) { var l = []; for (var a = 0; a < 288; a++) l[a] = a < 144 ? 8 : a < 256 ? 9 : a < 280 ? 7 : 8; fixedL = build(l); var dd = []; for (a = 0; a < 30; a++) dd[a] = 5; fixedD = build(dd); }
+        lt = fixedL; dt = fixedD;
+      } else if (type === 2) {
+        var hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, ord = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], cl = new Array(19).fill(0);
+        for (var c = 0; c < hc; c++) cl[ord[c]] = bits(3);
+        var ct = build(cl), lens = [];
+        while (lens.length < hl + hd) {
+          var s = sym(ct);
+          if (s < 16) lens.push(s);
+          else if (s === 16) { var prev = lens[lens.length - 1], r = 3 + bits(2); while (r--) lens.push(prev); }
+          else if (s === 17) { r = 3 + bits(3); while (r--) lens.push(0); }
+          else { r = 11 + bits(7); while (r--) lens.push(0); }
+        }
+        lt = build(lens.slice(0, hl)); dt = build(lens.slice(hl));
+      } else throw new Error('bad block');
+      for (;;) {
+        var v = sym(lt);
+        if (v < 256) { need(1); out[op++] = v; continue; }
+        if (v === 256) break;
+        v -= 257; var n = LB[v] + bits(LE[v]); var dsym = sym(dt); var dist = DB[dsym] + bits(DE[dsym]);
+        need(n); for (var k = 0; k < n; k++) { out[op] = out[op - dist]; op++; }
+      }
+    }
+    return out.subarray(0, op);
+  }
+
+  /* ---- OLE(CFB) 컨테이너 읽기: .hwp ---- */
+  function readCfb(u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var u32 = function(o) { return dv.getUint32(o, true); };
+    var secSize = 1 << dv.getUint16(0x1E, true), miniSize = 1 << dv.getUint16(0x20, true);
+    var nFat = u32(0x2C), dirStart = u32(0x30), cutoff = u32(0x38), miniFatStart = u32(0x3C), difatStart = u32(0x44);
+    var secOff = function(s) { return (s + 1) * secSize; };
+    var fatSecs = [];
+    for (var i = 0; i < 109 && fatSecs.length < nFat; i++) fatSecs.push(u32(0x4C + i * 4));
+    var d = difatStart, guard = 0;
+    while (fatSecs.length < nFat && d < 0xFFFFFFFA && guard++ < 10000) {
+      for (var j = 0; j < secSize / 4 - 1 && fatSecs.length < nFat; j++) fatSecs.push(u32(secOff(d) + j * 4));
+      d = u32(secOff(d) + secSize - 4);
+    }
+    var fat = [];
+    fatSecs.forEach(function(s) { for (var k = 0; k < secSize / 4; k++) fat.push(u32(secOff(s) + k * 4)); });
+    function chain(start, table) { var out = [], s = start, g = 0; while (s < 0xFFFFFFFA && g++ < 1000000) { out.push(s); s = table[s]; } return out; }
+    function readBig(start, size) {
+      var secs = chain(start, fat), out = new Uint8Array(secs.length * secSize);
+      secs.forEach(function(s, n) { out.set(u8.subarray(secOff(s), secOff(s) + secSize), n * secSize); });
+      return size == null ? out : out.subarray(0, size);
+    }
+    var dir = readBig(dirStart), ddv = new DataView(dir.buffer), entries = [];
+    for (var o = 0; o + 128 <= dir.length; o += 128) {
+      var nl = ddv.getUint16(o + 64, true), name = '';
+      for (var c = 0; c < nl / 2 - 1; c++) name += String.fromCharCode(ddv.getUint16(o + c * 2, true));
+      entries.push({ name: name, type: dir[o + 66], left: ddv.getUint32(o + 68, true), right: ddv.getUint32(o + 72, true), child: ddv.getUint32(o + 76, true), start: ddv.getUint32(o + 116, true), size: ddv.getUint32(o + 120, true) });
+    }
+    var root = entries[0];
+    var miniStream = readBig(root.start, root.size);
+    var miniFat = [];
+    if (miniFatStart < 0xFFFFFFFA) { var mf = readBig(miniFatStart), mdv = new DataView(mf.buffer); for (var m = 0; m + 4 <= mf.length; m += 4) miniFat.push(mdv.getUint32(m, true)); }
+    function children(idx) {
+      var out = [], stack = [entries[idx].child], g = 0;
+      while (stack.length && g++ < 100000) { var x = stack.pop(); if (x >= entries.length) continue; out.push(entries[x]); stack.push(entries[x].left, entries[x].right); }
+      return out;
+    }
+    function find(path) {
+      var idx = 0, parts = path.split('/');
+      for (var p = 0; p < parts.length; p++) {
+        var list = children(idx), hit = -1;
+        for (var q = 0; q < list.length; q++) if (list[q].name === parts[p]) hit = entries.indexOf(list[q]);
+        if (hit < 0) return null;
+        idx = hit;
+      }
+      return entries[idx];
+    }
+    function read(e) {
+      if (e.size < cutoff) {
+        var secs = chain(e.start, miniFat), out = new Uint8Array(secs.length * miniSize);
+        secs.forEach(function(s, n) { out.set(miniStream.subarray(s * miniSize, (s + 1) * miniSize), n * miniSize); });
+        return out.subarray(0, e.size);
+      }
+      return readBig(e.start, e.size);
+    }
+    return { find: find, read: read, children: function(path) { var e = find(path); return e ? children(entries.indexOf(e)) : []; } };
+  }
+
+  function paraText(b) {
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), s = '', i = 0;
+    while (i + 1 < b.length) {
+      var ch = dv.getUint16(i, true);
+      if (ch < 32) {
+        if ([0, 10, 13, 24, 25, 26, 27, 28, 29, 30, 31].indexOf(ch) >= 0) { if (ch === 10 || ch === 13) s += '\n'; i += 2; continue; }
+        if (ch === 9) s += ' ';
+        i += 16; continue;
+      }
+      s += String.fromCharCode(ch); i += 2;
+    }
+    return s;
+  }
+
+  // HWP 본문 레코드에서 표만 골라 2차원 배열로 만듭니다.
+  function hwpTables(d, tables, lines) {
+    var dv = new DataView(d.buffer, d.byteOffset, d.byteLength), i = 0, stack = [];
+    while (i + 4 <= d.length) {
+      var h = dv.getUint32(i, true); i += 4;
+      var tag = h & 0x3FF, lvl = (h >> 10) & 0x3FF, size = h >>> 20;
+      if (size === 0xFFF) { size = dv.getUint32(i, true); i += 4; }
+      var b = d.subarray(i, i + size); i += size;
+      while (stack.length && lvl <= stack[stack.length - 1].lvl) stack.pop();
+      var top = stack[stack.length - 1];
+      if (tag === 71 && size >= 4 && String.fromCharCode(b[3], b[2], b[1], b[0]) === 'tbl ') {
+        var t = { lvl: lvl, cells: [], cur: null, ready: false };
+        tables.push(t); stack.push(t); continue;
+      }
+      if (top && tag === 77 && lvl === top.lvl + 1) { top.ready = true; continue; }
+      if (top && top.ready && tag === 72 && lvl === top.lvl + 1 && size >= 16) {
+        var cdv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        top.cur = { col: cdv.getUint16(8, true), row: cdv.getUint16(10, true), text: '' };
+        top.cells.push(top.cur); continue;
+      }
+      if (tag === 67) {
+        var tx = paraText(b);
+        if (top && top.cur && lvl > top.lvl + 1) top.cur.text += tx;
+        else if (!top) lines.push(tx);
+      }
+    }
+  }
+
+  function cellsToGrid(cells) {
+    var grid = [];
+    cells.forEach(function(c) { (grid[c.row] = grid[c.row] || [])[c.col] = String(c.text || '').replace(/\s+/g, ' ').trim(); });
+    for (var r = 0; r < grid.length; r++) { grid[r] = grid[r] || []; for (var k = 0; k < grid[r].length; k++) if (grid[r][k] == null) grid[r][k] = ''; }
+    return grid;
+  }
+
+  function parseHwp(u8) {
+    var cfb = readCfb(u8);
+    var fh = cfb.find('FileHeader');
+    if (!fh) throw new Error('한글(.hwp) 파일이 아닙니다.');
+    var head = cfb.read(fh), flags = new DataView(head.buffer, head.byteOffset).getUint32(36, true);
+    if (flags & 2) throw new Error('암호가 걸린 한글 파일입니다. 암호를 푼 뒤 다시 올려 주세요.');
+    if (flags & 4) throw new Error('배포용 문서는 읽을 수 없습니다. 한글에서 다른 이름으로 저장(일반 문서)한 뒤 올려 주세요.');
+    var secs = cfb.children('BodyText').filter(function(e) { return /^Section\d+$/.test(e.name); })
+      .sort(function(a, b) { return Number(a.name.slice(7)) - Number(b.name.slice(7)); });
+    if (!secs.length) throw new Error('한글 파일 본문을 찾지 못했습니다.');
+    var tables = [], lines = [];
+    return secs.reduce(function(p, e) {
+      return p.then(function() {
+        var raw = cfb.read(e);
+        return (flags & 1 ? inflateRaw(raw) : Promise.resolve(raw)).then(function(d) { hwpTables(d, tables, lines); });
+      });
+    }, Promise.resolve()).then(function() {
+      return { grids: tables.map(function(t) { return cellsToGrid(t.cells); }), lines: lines.join('\n').split('\n') };
+    });
+  }
+
+  /* ---- ZIP 읽기: .hwpx ---- */
+  function readZip(u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), eocd = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('한글(.hwpx) 파일을 읽지 못했습니다.');
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), files = {};
+    for (var k = 0; k < n; k++) {
+      var method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      var name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+      var ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      files[name] = { method: method, data: u8.subarray(ds, ds + csize) };
+      p += 46 + nl + el + cl;
+    }
+    return files;
+  }
+
+  function parseHwpx(u8) {
+    var files = readZip(u8);
+    var names = Object.keys(files).filter(function(n) { return /^Contents\/section\d+\.xml$/i.test(n); })
+      .sort(function(a, b) { return Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]); });
+    if (!names.length) throw new Error('한글(.hwpx) 본문을 찾지 못했습니다.');
+    var grids = [], lines = [];
+    return names.reduce(function(p, n) {
+      return p.then(function() {
+        var f = files[n];
+        return (f.method === 8 ? inflateRaw(f.data) : Promise.resolve(f.data)).then(function(d) {
+          var doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml');
+          var all = doc.getElementsByTagName('*');
+          for (var i = 0; i < all.length; i++) {
+            if (all[i].localName !== 'tbl') continue;
+            var cells = [];
+            var tcs = all[i].getElementsByTagName('*');
+            for (var j = 0; j < tcs.length; j++) {
+              var tc = tcs[j];
+              if (tc.localName !== 'tc') continue;
+              var owner = tc.parentNode; while (owner && owner.localName !== 'tbl') owner = owner.parentNode;
+              if (owner !== all[i]) continue;
+              var addr = null, kids = tc.getElementsByTagName('*'), text = '';
+              for (var m = 0; m < kids.length; m++) {
+                if (kids[m].localName === 'cellAddr' && !addr) addr = kids[m];
+                if (kids[m].localName === 't') text += kids[m].textContent + ' ';
+              }
+              if (addr) cells.push({ col: Number(addr.getAttribute('colAddr')), row: Number(addr.getAttribute('rowAddr')), text: text });
+            }
+            grids.push(cellsToGrid(cells));
+          }
+        });
+      });
+    }, Promise.resolve()).then(function() { return { grids: grids, lines: lines }; });
+  }
+
+  /* ---- 표에서 성명·담당 찾기 ---- */
+  function norm(v) { return String(v == null ? '' : v).replace(/\s+/g, ''); }
+  function cleanName(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (/^[가-힣 ]+$/.test(s)) s = s.replace(/ /g, '');
+    return s;
+  }
+  function looksName(v) { var s = cleanName(v); return /^[가-힣]{2,5}$/.test(s) || /^[A-Za-z][A-Za-z .'-]{1,30}$/.test(s); }
+  function isHeaderWord(v) { var s = norm(v); return NAME_HEAD.indexOf(s) >= 0 || ROLE_HEAD.test(s) || NOTE_HEAD.test(s) || /^(순번|연번|번호)$/.test(s); }
+
+  function fromGrid(grid) {
+    var out = [];
+    var headerRow = -1;
+    for (var r = 0; r < Math.min(grid.length, 10) && headerRow < 0; r++) {
+      if ((grid[r] || []).some(function(c) { return NAME_HEAD.indexOf(norm(c)) >= 0; })) headerRow = r;
+    }
+    var blocks = [];
+    if (headerRow >= 0) {
+      var h = grid[headerRow].map(norm);
+      var nameCols = [];
+      h.forEach(function(c, i) { if (NAME_HEAD.indexOf(c) >= 0) nameCols.push(i); });
+      nameCols.forEach(function(nc, bi) {
+        var end = bi + 1 < nameCols.length ? nameCols[bi + 1] : h.length;
+        var start = bi > 0 ? nameCols[bi - 1] + 1 : 0;
+        var roleCols = [], noteCol = -1;
+        for (var c = start; c < end; c++) {
+          if (c === nc) continue;
+          if (NOTE_HEAD.test(h[c])) { if (c > nc && noteCol < 0) noteCol = c; }
+          else if (ROLE_HEAD.test(h[c]) && (c > nc || !blocks.some(function(b) { return b.roleCols.indexOf(c) >= 0 || b.noteCol === c; }))) roleCols.push(c);
+        }
+        if (!roleCols.length && nc + 1 < end && !NOTE_HEAD.test(h[nc + 1])) roleCols.push(nc + 1);
+        blocks.push({ name: nc, roleCols: roleCols, noteCol: noteCol });
+      });
+    } else {
+      // 제목 줄이 없으면 이름처럼 보이는 칸이 많은 열을 성명으로, 그 오른쪽 열을 담당으로 봅니다.
+      var width = grid.reduce(function(m, row) { return Math.max(m, (row || []).length); }, 0);
+      for (var c2 = 0; c2 < width; c2++) {
+        var hits = grid.filter(function(row) { return looksName((row || [])[c2]); }).length;
+        if (hits >= Math.max(2, grid.length * 0.5) && c2 + 1 < width) blocks.push({ name: c2, roleCols: [c2 + 1], noteCol: -1 });
+      }
+      headerRow = -1;
+    }
+    blocks.forEach(function(b) {
+      for (var r2 = headerRow + 1; r2 < grid.length; r2++) {
+        var row = grid[r2] || [];
+        var name = cleanName(row[b.name]);
+        if (!name || isHeaderWord(name) || !/[가-힣A-Za-z]/.test(name)) continue;
+        var role = b.roleCols.map(function(c) { return String(row[c] || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean).join(' · ');
+        var note = b.noteCol >= 0 ? String(row[b.noteCol] || '').replace(/\s+/g, ' ').trim() : '';
+        out.push([name, role, note]);
+      }
+    });
+    return out;
+  }
+
+  // 표가 없는 글(줄마다 "1 홍길동 국어" 꼴)에서 이름·담당을 찾습니다.
+  function fromLines(lines) {
+    var out = [];
+    lines.forEach(function(line) {
+      var s = String(line || '').replace(/\s+/g, ' ').trim();
+      var m = s.match(/^(?:\d+[.)]?\s+)?([가-힣]{2,5})\s+(.+)$/);
+      if (m && !isHeaderWord(m[1])) out.push([m[1], m[2].trim(), '']);
+    });
+    return out;
+  }
+
+  function pick(parsed) {
+    var best = [];
+    parsed.grids.forEach(function(g) { var rows = fromGrid(g); if (rows.length > best.length) best = rows; });
+    if (!best.length) best = fromLines(parsed.lines || []);
+    if (!best.length) throw new Error('파일에서 성명·담당 표를 찾지 못했습니다. 표 첫 줄에 "성명"과 "담당" 제목이 있는지 확인해 주세요.');
+    return best;
+  }
+
+  function parseFile(file) {
+    return file.arrayBuffer().then(function(buf) {
+      var u8 = new Uint8Array(buf);
+      if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) return parseHwp(u8).then(pick);
+      if (u8[0] === 0x50 && u8[1] === 0x4B) return parseHwpx(u8).then(pick);
+      throw new Error('한글(.hwp, .hwpx) 파일만 읽을 수 있습니다. 표를 복사해 붙여넣는 방법도 있습니다.');
+    });
+  }
+
+  // 한글 표를 복사해 붙여넣은 글(칸은 탭으로 나뉨)을 읽습니다.
+  function parseText(text) {
+    var lines = String(text || '').replace(/\r/g, '').split('\n').filter(function(l) { return l.trim(); });
+    var grid = lines.map(function(l) { return l.split('\t').map(function(c) { return c.trim(); }); });
+    var rows = grid.some(function(r) { return r.length > 1; }) ? fromGrid(grid) : [];
+    if (!rows.length) rows = fromLines(lines);
+    if (!rows.length) throw new Error('붙여넣은 내용에서 성명·담당을 찾지 못했습니다.');
+    return rows;
+  }
+
+  window.StaffRosterParser = { parseFile: parseFile, parseText: parseText };
+}
+
+/* ---------------- 처음 설정: 새 스프레드시트에 필요한 시트를 한 번에 만듭니다 ---------------- */
+// 앱스크립트 편집기에서 'setupAll'을 선택하고 ▶ 실행하거나, 스프레드시트 메뉴 [⚙️ 처음 설정 → 필요한 시트 모두 만들기]를 누르세요.
+// 이미 있는 시트와 내용은 건드리지 않고, 없는 시트만 제목 줄과 함께 새로 만듭니다. 여러 번 실행해도 안전합니다.
+function setupAll() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet() || openSpreadsheet_(homeSpreadsheetId_());
+  homeSpreadsheetId_();
+  invalidateSiteConfigCache_();
+  const made = [];
+  function ensure(name, header) {
+    let sheet = ss.getSheetByName(name);
+    if (sheet) return sheet;
+    sheet = ss.insertSheet(name);
+    if (header) {
+      sheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold').setBackground('#e6efe7');
+      sheet.setFrozenRows(1);
+    }
+    made.push(name);
+    return sheet;
+  }
+  // 1) 교사 계정 (처음이면 마스터 계정을 임시 비밀번호로 만듭니다)
+  let masterPw = '';
+  const roster = ensure(ROSTER_SHEET_NAME, ['연번', '아이디', '비밀번호', '교사실명', '권한']);
+  if (roster.getLastRow() < 2) {
+    masterPw = String(Math.floor(100000 + Math.random() * 900000));
+    roster.getRange(2, 3).setNumberFormat('@STRING@');
+    roster.getRange(2, 1, 1, 5).setValues([[1, '마스터', masterPw, '마스터', 'admin']]);
+  }
+  // 2) 사이트 설정·교사 권한
+  const hadConfig = !!ss.getSheetByName(SITE_CONFIG_SHEET_NAME);
+  siteConfigSheet_();
+  if (!hadConfig) made.push(SITE_CONFIG_SHEET_NAME);
+  const hadPerm = !!ss.getSheetByName(TEACHER_PERMISSION_SHEET_NAME);
+  ensureTeacherPermissionSheet_(roster);
+  if (!hadPerm) made.push(TEACHER_PERMISSION_SHEET_NAME);
+  // 3) 대시보드 자료
+  [['calendar', CALENDAR_SHEET_NAME], ['notice', '담임교사 전달사항']].forEach(function(x) {
+    const had = !!ss.getSheetByName(x[1]);
+    dashboardSheet_(ss, x[0]);
+    if (!had) made.push(x[1]);
+  });
+  ensure('급식당번', ['시작일', '학년', '월', '화', '수', '목', '금']);
+  if (!ss.getSheetByName(WEEKLY_DUTY_ROTATION_SHEET_NAME)) { createWeeklyDutyRotationSheet(); made.push(WEEKLY_DUTY_ROTATION_SHEET_NAME); }
+  [[QUICK_LINKS_SHEET_NAME, quickLinksSheet_], [PERSONAL_SCHEDULE_SHEET_NAME, personalScheduleSheet_], [PERSONAL_CALENDAR_PREFS_SHEET_NAME, personalCalendarPrefsSheet_]].forEach(function(x) {
+    const had = !!ss.getSheetByName(x[0]);
+    x[1](ss);
+    if (!had) made.push(x[0]);
+  });
+  ensure(TIMETABLE_SHEET_NAME, ['교사명', '학년', '반', '요일', '교시', '과목', '기간시작일', '교시시작', '교시종료']);
+  // 4) 명렬표
+  [1, 2, 3].forEach(function(g) { ensure(rosterGradeSheetName_(g), ['학년', '반', '번호', '성명', '비고']); });
+  ensure(ROSTER_ALL_SHEET_NAME, ['학년', '반', '번호', '성명', '비고']);
+  ensure(STAFF_ROSTER_SHEET_NAME, STAFF_ROSTER_HEADER);
+  // 5) 교사 개인 기록(본인만 열람)
+  ensure(PROGRESS_SHEET_NAME, ['기록일', '교사아이디', '교사실명', '학년', '반', '교과', '진도내용', '비고', '기록ID']);
+  ensure(ACTIVITY_SHEET_NAME, ['기록일', '교사아이디', '교사실명', '학년', '반', '번호', '활동내용', '비고', '기록ID']);
+  try { hidePrivateRecordSheets(); } catch (e) {}
+  // 6) 시간표: 컴시간에서 바로 한 번 받아 오고, 30분 자동 업데이트를 켭니다. (대시보드 '오늘 내 시간표'에 필요)
+  let ttNote = '';
+  try {
+    const tt = createTimetableTrigger();
+    ttNote = '\n\n시간표 캐시를 받아 왔고 30분 자동 업데이트를 켰습니다.' + (tt && tt.rows ? ' (' + tt.rows + '줄)' : '');
+  } catch (e) {
+    ttNote = '\n\n시간표를 받아 오지 못했습니다: ' + errorMessage_(e) + "\n나중에 메뉴 [🗓️ 시간표 관리 → 시간표 캐시 지금 업데이트]를 실행하세요.";
+  }
+  // 기본으로 있던 빈 '시트1'은 정리합니다.
+  ['시트1', 'Sheet1'].forEach(function(n) { const sh = ss.getSheetByName(n); if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
+  invalidateSheetCache_(ss.getSheets().map(function(sh) { return sh.getName(); }));
+  invalidateSiteConfigCache_();
+  const msg = (made.length ? '새로 만든 시트: ' + made.join(', ') : '필요한 시트가 이미 모두 있습니다.') + ttNote +
+    (masterPw ? '\n\n마스터 계정을 만들었습니다.\n아이디: 마스터\n임시 비밀번호: ' + masterPw + "\n'교사 아이디 비번' 시트에서 비밀번호를 꼭 바꿔 주세요." : '') +
+    "\n\n다음 단계: [배포 → 새 배포 → 웹 앱] (실행 사용자: 나, 액세스: 모든 사용자)로 배포한 뒤, 나온 /exec 주소를 '사이트 설정' 시트의 앱스크립트 주소 칸과 dashboard-config.js에 넣어 주세요.";
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert('처음 설정 완료', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) {}
+  return msg;
 }

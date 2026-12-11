@@ -761,7 +761,7 @@ footer.hint{margin-top:36px; font-size:12px; color:var(--text-faint); text-align
 body.qlpos-bottom #app{padding-bottom:90px;}
 </style>
 <style id="v4-dashboard-style">
-/* ===== v4 대시보드 디자인: 왼쪽 아이콘 메뉴 + 테마(깔끔함·귀여움·어두움) ===== */
+/* ===== v4 대시보드 디자인: 왼쪽 아이콘 메뉴 + 테마(깔끔함·어두움·토끼 파스텔·곰돌이 크림·구름 병아리) ===== */
 html{--rail-w:92px;}
 html[data-theme="clean"],html:not([data-theme]){
   --bg:#F4F6FB; --surface:#FFFFFF; --surface-2:#F8F9FC; --border:#E8EBF2; --text:#1F2937; --text-soft:#6B7280; --text-faint:#9CA3AF;
@@ -769,12 +769,29 @@ html[data-theme="clean"],html:not([data-theme]){
   --nameplate:#1E1B4B; --nameplate-2:#312E81; --rail:#1E1B4B; --rail-ink:#C7D2FE; --rail-on:#4338CA; --rail-on-ink:#FFFFFF;
   --hl:#FEF3C7; --hl-ink:#92400E; --radius-lg:16px; --radius-md:12px; --card-shadow:0 1px 3px rgba(15,23,42,.06);
 }
-html[data-theme="cute"]{
-  --bg:#FFF5F8; --surface:#FFFFFF; --surface-2:#FFF8FB; --border:#FBDDE8; --text:#4A3B47; --text-soft:#9C7F90; --text-faint:#C4A9B8;
-  --accent:#EC4899; --accent-hover:#DB2777; --accent-2:#F59E0B; --accent-soft:#FFEAF3; --accent-ink:#DB2777; --on-accent:#FFFFFF;
-  --nameplate:#9D174D; --nameplate-2:#BE185D; --rail:#FFD6E5; --rail-ink:#9D4B6B; --rail-on:#FFFFFF; --rail-on-ink:#DB2777;
-  --hl:#E0F2FE; --hl-ink:#0369A1; --radius-lg:22px; --radius-md:16px; --card-shadow:0 4px 0 #FAD0DF;
-  --personal-event:#8B5CF6; --personal-event-bg:#F3EEFF;
+html[data-theme="bunny"]{
+  --bg:#FFF4F8; --surface:#FFFFFF; --surface-2:#FFF7FB; --border:#FBD3E3; --text:#5A4152; --text-soft:#A37E93; --text-faint:#CDB0C0;
+  --accent:#F472B6; --accent-hover:#EC4899; --accent-2:#FBBF24; --accent-soft:#FFE4F1; --accent-ink:#DB2777; --on-accent:#FFFFFF;
+  --nameplate:#9D174D; --nameplate-2:#BE185D; --rail:#FFD6E8; --rail-ink:#9D3C6B; --rail-on:#FFFFFF; --rail-on-ink:#DB2777;
+  --hl:#FEF3C7; --hl-ink:#B45309; --radius-lg:26px; --radius-md:16px; --card-shadow:0 5px 0 #F9C9DC;
+  --personal-event:#8B5CF6; --personal-event-bg:#F3EEFF; --tile:linear-gradient(135deg,#F472B6,#F9A8D4);
+  --font-head:'Jua'; --font-body:'Gowun Dodum';
+}
+html[data-theme="bear"]{
+  --bg:#FFF8EC; --surface:#FFFDF8; --surface-2:#FFF6E6; --border:#F3DDB8; --text:#5B4632; --text-soft:#A38866; --text-faint:#CDB896;
+  --accent:#E09A50; --accent-hover:#D08638; --accent-2:#F6C76B; --accent-soft:#FFEFD6; --accent-ink:#B0631F; --on-accent:#FFFFFF;
+  --nameplate:#7A4E25; --nameplate-2:#9A6430; --rail:#F6DFC0; --rail-ink:#7A4E25; --rail-on:#FFFFFF; --rail-on-ink:#B0631F;
+  --hl:#FFE8C2; --hl-ink:#9A5B1E; --radius-lg:24px; --radius-md:16px; --card-shadow:0 5px 0 #EFD6AE;
+  --personal-event:#8B5CF6; --personal-event-bg:#F3EEFF; --tile:linear-gradient(135deg,#E8A35C,#F6C98E);
+  --font-head:'Gaegu'; --font-body:'Gowun Dodum';
+}
+html[data-theme="cloud"]{
+  --bg:#EEF8FF; --surface:#FFFFFF; --surface-2:#F4FAFF; --border:#CDE6F7; --text:#3C5468; --text-soft:#7C98AE; --text-faint:#AFC6D6;
+  --accent:#4FB0EA; --accent-hover:#3AA5E6; --accent-2:#FFD54F; --accent-soft:#E1F2FD; --accent-ink:#1A7DBB; --on-accent:#FFFFFF;
+  --nameplate:#1D6E9E; --nameplate-2:#2A85BB; --rail:#CFEAFB; --rail-ink:#1D6E9E; --rail-on:#FFFFFF; --rail-on-ink:#1A7DBB;
+  --hl:#FFF4C2; --hl-ink:#A0740B; --radius-lg:28px; --radius-md:16px; --card-shadow:0 5px 0 #CBE3F3;
+  --personal-event:#8B5CF6; --personal-event-bg:#F3EEFF; --tile:linear-gradient(135deg,#5BB8F0,#9FD8FA);
+  --font-head:'Jua'; --font-body:'Jua';
 }
 html[data-theme="dark"]{
   --bg:#0B1120; --surface:#111827; --surface-2:#1A2233; --border:#243045; --text:#E2E8F0; --text-soft:#94A3B8; --text-faint:#64748B;
@@ -785,10 +802,9 @@ html[data-theme="dark"]{
   color-scheme:dark;
 }
 body{background:var(--bg)!important; padding-left:var(--rail-w);}
-html[data-theme="cute"] body{background-image:radial-gradient(#FBCFE8 1.2px,transparent 1.2px)!important;background-size:22px 22px!important;}
 #app{max-width:1520px; padding:22px 28px 60px;}
 .card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--card-shadow);}
-html[data-theme="cute"] .card{border-width:2px;}
+html[data-cute] .card{border-width:2px;}
 
 /* ---- 왼쪽 아이콘 메뉴 ---- */
 nav.tabs{position:fixed; left:0; top:0; bottom:0; width:var(--rail-w); z-index:45; margin:0; padding:14px 8px 12px; border-radius:0;
@@ -800,7 +816,7 @@ nav.tabs > button, nav.tabs .nav-more-btn{display:flex!important; flex-direction
 nav.tabs > button[style*="display:none"], nav.tabs > button[style*="display: none"]{display:none!important;}
 nav.tabs .v4-ic{font-size:19px; line-height:1;}
 nav.tabs > button:hover, nav.tabs .nav-more-btn:hover{background:rgba(255,255,255,.08)!important; color:var(--rail-on-ink)!important;}
-html[data-theme="cute"] nav.tabs > button:hover, html[data-theme="cute"] nav.tabs .nav-more-btn:hover{background:rgba(255,255,255,.55)!important;}
+html[data-cute] nav.tabs > button:hover, html[data-cute] nav.tabs .nav-more-btn:hover{background:rgba(255,255,255,.55)!important;}
 nav.tabs > button.active, nav.tabs .nav-more.has-active > .nav-more-btn{background:var(--rail-on)!important; color:var(--rail-on-ink)!important; font-weight:800;}
 nav.tabs .tab-sep{display:block!important; width:auto; height:1px; flex:0 0 1px; align-self:stretch; margin:5px 10px; background:rgba(148,163,184,.28);}
 nav.tabs .nav-more{display:block; position:static;}
@@ -813,7 +829,7 @@ nav.tabs .nav-more-menu button:hover, nav.tabs .nav-more-menu button.active{back
 .top{background:transparent!important; box-shadow:none!important; padding:4px 0 0!important; margin-bottom:16px; border-radius:0; overflow:visible;}
 .top::after{display:none;}
 .brand h1{font-family:inherit!important; font-size:24px!important; font-weight:800; color:var(--text)!important; letter-spacing:-.02em;}
-html[data-theme="cute"] .brand h1{color:var(--accent-ink)!important;}
+html[data-cute] .brand h1{color:var(--accent-ink)!important;}
 .v4-date{color:var(--text-soft); font-size:13px; margin-top:4px;}
 .top-actions .btn{background:var(--surface)!important; color:var(--text)!important; border:1px solid var(--border)!important; box-shadow:none; border-radius:10px; padding:8px 12px; font-size:12.5px;}
 .top-actions .btn:hover{border-color:var(--accent)!important; color:var(--accent-ink)!important;}
@@ -825,7 +841,7 @@ html[data-theme="cute"] .brand h1{color:var(--accent-ink)!important;}
 /* ---- 대시보드 배치 ---- */
 .v4-kpi{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:14px;}
 .v4-k{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--card-shadow); padding:15px 18px; min-width:0;}
-html[data-theme="cute"] .v4-k{border-width:2px;}
+html[data-cute] .v4-k{border-width:2px;}
 .v4-k .kl{font-size:12px; color:var(--text-soft); font-weight:600;}
 .v4-k .kv{font-size:24px; font-weight:800; margin:5px 0 3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .v4-k .kv small{font-size:13px; color:var(--text-soft); margin-left:3px; font-weight:600;}
@@ -1096,7 +1112,7 @@ section.tab .result-card{padding:22px; min-height:560px;}
 /* 자리 뽑기 */
 .seat-board,.group-board{background:transparent!important; padding:6px 0!important;}
 .podium{font-family:inherit!important; font-size:14px!important; text-align:center; background:var(--rail)!important; color:#fff!important; border:0!important; border-radius:10px!important; letter-spacing:.4em; font-weight:800; width:260px; margin:0 auto 22px!important; padding:12px!important;}
-html[data-theme="cute"] .podium{color:var(--rail-ink)!important;}
+html[data-cute] .podium{color:var(--rail-ink)!important;}
 .seat-grid{gap:12px;}
 .seat-row{gap:12px;}
 .seat{border-radius:12px!important; min-width:96px; min-height:76px;}
@@ -1182,7 +1198,45 @@ body:not(:has(#tab-dashboard.active)) #quick-links-banner:not(.qlinks-pos-right)
 @media print{ .v4-ph{display:none;} }
 </style>
 
-<script>(function(){try{var t=localStorage.getItem("gijang_theme_v1");document.documentElement.setAttribute("data-theme",["clean","cute","dark"].indexOf(t)>=0?t:"clean");}catch(e){document.documentElement.setAttribute("data-theme","clean");}})();</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gaegu:wght@700&family=Gowun+Dodum&display=swap">
+<style id="v11-cute-themes">
+/* ===== v11: 귀여운 테마 3종(토끼 파스텔·곰돌이 크림·구름 병아리) 공통 꾸밈 ===== */
+html[data-theme="bunny"] body{background:var(--bg) url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%B0%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8C%B8%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%A5%95%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%92%97%3C/text%3E%3C/svg%3E")!important;}
+html[data-theme="bear"] body{background:var(--bg) url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%BB%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8D%AF%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8D%AA%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%E2%AD%90%3C/text%3E%3C/svg%3E")!important;}
+html[data-theme="cloud"] body{background:var(--bg) url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%98%81%EF%B8%8F%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%A5%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%AD%90%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%98%81%EF%B8%8F%3C/text%3E%3C/svg%3E")!important;}
+html[data-cute] body{background-size:120px 120px!important; font-family:var(--font-body),'Noto Sans KR',sans-serif!important;}
+html[data-cute] .brand h1, html[data-cute] .v4-h, html[data-cute] section.tab h2, html[data-cute] .card h2, html[data-cute] .notice-col h4,
+html[data-cute] .month-label, html[data-cute] .v4-k .kv, html[data-cute] .v4-page-head h2, html[data-cute] nav.tabs .v4-logo{font-family:var(--font-head),'Noto Sans KR',sans-serif!important; font-weight:400!important; letter-spacing:0!important;}
+html[data-theme="bunny"] .v4-k .kl, html[data-theme="cloud"] .v4-k .kl, html[data-theme="bunny"] nav.tabs button span:last-child, html[data-theme="cloud"] nav.tabs button span:last-child,
+html[data-theme="bunny"] .btn, html[data-theme="cloud"] .btn{font-family:'Jua','Noto Sans KR',sans-serif!important; font-weight:400!important;}
+html[data-cute] .brand h1{font-size:30px!important; color:var(--accent-ink)!important;}
+html[data-theme="bear"] .brand h1{font-size:31px!important;}
+html[data-cute] .brand h1{white-space:nowrap;}
+html[data-cute] .v4-h, html[data-cute] .notice-card h2, html[data-cute] .rotation-duty-head h2{font-size:19px!important;}
+html[data-cute] .v4-k .kv{font-size:28px!important;} html[data-cute] .v4-k .kv.txt{font-size:23px!important;}
+html[data-cute] .card, html[data-cute] .v4-k{border:2px solid var(--border)!important; border-radius:var(--radius-lg)!important; box-shadow:var(--card-shadow)!important;}
+html[data-cute] .v4-k.duty{background:var(--tile)!important; color:#fff!important; border-color:transparent!important;}
+html[data-cute] nav.tabs{background:var(--rail)!important;}
+html[data-cute] nav.tabs > button, html[data-cute] nav.tabs .nav-more-btn{color:var(--rail-ink)!important;}
+html[data-cute] nav.tabs > button.active{background:#fff!important; color:var(--accent-ink)!important; box-shadow:0 3px 0 rgba(0,0,0,.08);}
+html[data-cute] nav.tabs .v4-logo{background:#fff!important; color:var(--accent-ink)!important;}
+html[data-cute] nav.tabs .v4-ic{font-size:22px;}
+html[data-cute] .v4-tt-row{border-radius:14px!important;}
+html[data-cute] .cal-cell.is-today{border-radius:16px!important;}
+html[data-cute] #tab-dashboard .ev-chip .ev-title{border-radius:8px!important;}
+html[data-cute] .v4-pgb .bar{height:10px;}
+html[data-cute] .v4-pgb .bar i{background:repeating-linear-gradient(45deg,var(--accent) 0 8px,var(--accent-2) 8px 16px)!important;}
+.v11-mascot{display:none;}
+html[data-cute] .v11-mascot{display:inline-block; margin-left:8px; animation:v11bob 2s ease-in-out infinite;}
+@keyframes v11bob{50%{transform:translateY(-4px) rotate(-6deg);}}
+@media (prefers-reduced-motion:reduce){html[data-cute] .v11-mascot{animation:none;}}
+/* 테마 고르기 창: 5개 */
+.v4-theme-opts{grid-template-columns:repeat(5,minmax(0,1fr));}
+@media (max-width:900px){.v4-theme-opts{grid-template-columns:repeat(2,minmax(0,1fr));}}
+</style>
+
+<script>(function(){try{var t=localStorage.getItem("gijang_theme_v1");if(t==="cute")t="bunny";if(["clean","dark","bunny","bear","cloud"].indexOf(t)<0)t="clean";document.documentElement.setAttribute("data-theme",t);if(["bunny","bear","cloud"].indexOf(t)>=0)document.documentElement.setAttribute("data-cute","");}catch(e){document.documentElement.setAttribute("data-theme","clean");}})();</script>
 </head>
 <body>
 <script>
@@ -6292,22 +6346,44 @@ async function shareGijangApp(){
   var THEME_KEY='gijang_theme_v1';
   var THEMES={
     clean:{name:'깔끔함',desc:'흰 배경과 남색 포인트, 업무용 기본 화면',bg:'#F4F6FB',rail:'#1E1B4B',card:'#FFFFFF',acc:'#4F46E5',r:'8px'},
-    cute:{name:'귀여움',desc:'파스텔 분홍과 둥근 카드',bg:'#FFF5F8',rail:'#FFD6E5',card:'#FFFFFF',acc:'#EC4899',r:'14px'},
-    dark:{name:'어두움',desc:'어두운 배경, 전자칠판과 저녁 작업용',bg:'#0B1120',rail:'#020617',card:'#111827',acc:'#22D3EE',r:'8px'}
+    dark:{name:'어두움',desc:'어두운 배경, 전자칠판과 저녁 작업용',bg:'#0B1120',rail:'#020617',card:'#111827',acc:'#22D3EE',r:'8px'},
+    bunny:{name:'토끼 파스텔',desc:'분홍 배경에 토끼·벚꽃 무늬, 주아체',bg:'#FFF4F8',rail:'#FFD6E8',card:'#FFFFFF',acc:'#F472B6',r:'14px',cute:true,mascot:'🐰',
+      icons:{'dashboard':'🐰','personal-calendar':'🌸','progress':'📒','activity':'✏️','roster':'🧸','picker':'🎀','seat':'🪑','group':'🐣','duty-draw':'🧹','teacher-timetable':'⏰','timetable-cache':'🗄️','members':'👤','permissions':'🔑','site-config':'🔧'}},
+    bear:{name:'곰돌이 크림',desc:'크림색 배경에 곰·꿀 무늬, 손글씨체',bg:'#FFF8EC',rail:'#F6DFC0',card:'#FFFDF8',acc:'#E09A50',r:'14px',cute:true,mascot:'🐻',
+      icons:{'dashboard':'🐻','personal-calendar':'🍯','progress':'📙','activity':'✏️','roster':'🧸','picker':'🍪','seat':'🪑','group':'🐾','duty-draw':'🧹','teacher-timetable':'⏰','timetable-cache':'🗄️','members':'👤','permissions':'🔑','site-config':'🔧'}},
+    cloud:{name:'구름 병아리',desc:'하늘색 배경에 구름·병아리 무늬',bg:'#EEF8FF',rail:'#CFEAFB',card:'#FFFFFF',acc:'#4FB0EA',r:'14px',cute:true,mascot:'🐥',
+      icons:{'dashboard':'🐥','personal-calendar':'☁️','progress':'📘','activity':'✏️','roster':'🐤','picker':'🎈','seat':'🪑','group':'🐣','duty-draw':'🧹','teacher-timetable':'⏰','timetable-cache':'🗄️','members':'👤','permissions':'🔑','site-config':'🔧'}}
   };
+  var THEME_ALIAS={cute:'bunny'}; // 예전 '귀여움'을 쓰던 브라우저는 토끼 파스텔로 이어집니다.
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function $(id){return document.getElementById(id);}
   function norm(s){return String(s||'').replace(/\s/g,'');}
 
   /* ---------- 테마 ---------- */
-  function getTheme(){try{var v=localStorage.getItem(THEME_KEY);return THEMES[v]?v:'clean';}catch(e){return 'clean';}}
+  function getTheme(){try{var v=localStorage.getItem(THEME_KEY);v=THEME_ALIAS[v]||v;return THEMES[v]?v:'clean';}catch(e){return 'clean';}}
   function applyTheme(key){
     if(!THEMES[key])key='clean';
     document.documentElement.setAttribute('data-theme',key);
+    if(THEMES[key].cute)document.documentElement.setAttribute('data-cute','');else document.documentElement.removeAttribute('data-cute');
+    applyThemeIcons(key);updateMascot(key);
     var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',THEMES[key].rail);
     var b=$('v4-theme-btn');if(b)b.textContent='🎨 테마: '+THEMES[key].name;
   }
-  applyTheme(getTheme());
+  function applyThemeIcons(key){
+    var t=THEMES[key]||{},map=t.icons||{};
+    document.querySelectorAll('nav.tabs > button[data-tab]').forEach(function(b){
+      var ic=b.querySelector('.v4-ic');if(!ic)return;var base=(ICONS[b.dataset.tab]||[])[0];
+      if(!b.dataset.v4Icon)b.dataset.v4Icon=ic.textContent;
+      ic.textContent=map[b.dataset.tab]||base||b.dataset.v4Icon;
+    });
+  }
+  function updateMascot(key){
+    var h=document.querySelector('.top .brand h1');if(!h)return;
+    var m=h.querySelector('.v11-mascot');var t=THEMES[key]||{};
+    if(!t.mascot){if(m)m.remove();return;}
+    if(!m){m=document.createElement('span');m.className='v11-mascot';m.setAttribute('aria-hidden','true');h.appendChild(m);}
+    m.textContent=t.mascot;
+  }
 
   function buildThemeModal(){
     if($('v4-theme-modal'))return;
@@ -6340,6 +6416,7 @@ async function shareGijangApp(){
     if(!info)return;
     btn.dataset.v4='1';btn.title=btn.textContent.trim();
     btn.innerHTML='<span class="v4-ic">'+info[0]+'</span><span>'+info[1]+'</span>';
+    try{applyThemeIcons(getTheme());}catch(e){}
   }
   function setupRail(){
     var nav=document.querySelector('nav.tabs');if(!nav)return;
@@ -6348,7 +6425,7 @@ async function shareGijangApp(){
     nav.querySelectorAll(':scope > button').forEach(decorateNavButton);
     var moreBtn=nav.querySelector('.nav-more-btn');
     if(moreBtn&&!moreBtn.dataset.v4){moreBtn.dataset.v4='1';moreBtn.innerHTML='<span class="v4-ic">🎮</span><span>기타 기능</span><span class="nav-more-caret">▾</span>';}
-    new MutationObserver(function(list){list.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType===1&&n.tagName==='BUTTON')decorateNavButton(n);});});syncMoreActive();}).observe(nav,{childList:true});
+    new MutationObserver(function(list){list.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType===1&&n.tagName==='BUTTON')decorateNavButton(n);});});syncMoreActive();try{applyThemeIcons(getTheme());}catch(e){}}).observe(nav,{childList:true});
     nav.addEventListener('click',function(){setTimeout(syncMoreActive,0);});
   }
   function syncMoreActive(){
@@ -6406,7 +6483,7 @@ async function shareGijangApp(){
     var ev=todayEventObjs();if(ev.length)t+=' · '+[ev[0].title,ev[0].detail].filter(Boolean).join(' ');
     el.textContent=t;
     var h=document.querySelector('.top .brand h1');
-    if(h){var nm='';try{nm=String(currentUser||'').trim();}catch(e){}h.textContent='안녕하세요, '+(nm?nm+' ':'')+'선생님';}
+    if(h){var nm='';try{nm=String(currentUser||'').trim();}catch(e){}h.textContent='안녕하세요, '+(nm?nm+' ':'')+'선생님';updateMascot(getTheme());}
     updateQlManage();
   }
   function can(key){try{return typeof permissionFor==='function'?!!permissionFor(key):false;}catch(e){return false;}}
@@ -6443,11 +6520,13 @@ async function shareGijangApp(){
   function myTimetableToday(){
     // 반환: null(시간표 미로딩) | {name, rows:[{period,label,time}]}
     try{
-      if(!teacherTimetable||!Object.keys(teacherTimetable).length)return null;
+      var st=typeof timetableLoadState!=='undefined'?timetableLoadState:'none';
+      if(!teacherTimetable||!Object.keys(teacherTimetable).length)return (st==='full'||(st==='none'&&ttTried))?{empty:true,rows:[]}:null;
       var name=typeof getAutoMatchedTeacher==='function'?getAutoMatchedTeacher():null;
+      if(!name){var saved=myTtName();if(saved&&teacherTimetable[saved])name=saved;}
       if(!name)return {name:null,rows:[]};
       var day=DAY[new Date().getDay()-1];
-      var list=(day&&teacherTimetable[name][day])||[];
+      var list=(day&&teacherTimetable[name]&&teacherTimetable[name][day])||[];
       var max=7;Object.keys(ttPeriodTimes||{}).forEach(function(p){if(Number(p)>max)max=Number(p);});
       var rows=[];
       for(var p=1;p<=max;p++){
@@ -6460,6 +6539,11 @@ async function shareGijangApp(){
       return {name:name,rows:rows,weekend:!day};
     }catch(e){return null;}
   }
+  var ttTried=false;
+  function myTtKey(){try{return 'gijang_my_tt_name_v1::'+(currentAccountId||currentUser||'');}catch(e){return 'gijang_my_tt_name_v1::';}}
+  function myTtName(){try{return localStorage.getItem(myTtKey())||'';}catch(e){return '';}}
+  // 교사 시간표 메뉴에서 직접 고른 이름을 기억해 두었다가, 자동으로 이름을 못 찾을 때 대시보드에 씁니다.
+  document.addEventListener('change',function(e){if(e.target&&e.target.id==='tt-teacher-select'&&e.target.value){try{localStorage.setItem(myTtKey(),e.target.value);}catch(err){}setTimeout(function(){renderKpi();renderTodayTimetable();},0);}});
   function toMin(hhmm){var m=String(hhmm||'').match(/(\d{1,2}):(\d{2})/);return m?Number(m[1])*60+Number(m[2]):null;}
   function currentPeriodIndex(rows){
     var now=new Date(),cur=now.getHours()*60+now.getMinutes();
@@ -6494,6 +6578,7 @@ async function shareGijangApp(){
     var tt=myTimetableToday(),ev=todayEvents(),nl=liveNotices(),du=dutyInfo();
     var c1;
     if(!tt)c1='<div class="kl">오늘 수업</div><div class="kv txt">-</div><div class="ks">시간표 불러오는 중</div>';
+    else if(tt.empty)c1='<div class="kl">오늘 수업</div><div class="kv txt">-</div><div class="ks">시간표 자료 없음</div>';
     else if(!tt.name||tt.weekend)c1='<div class="kl">오늘 수업</div><div class="kv txt">'+(tt.weekend?'주말':'-')+'</div><div class="ks">'+(tt.weekend?'수업 없음':'교사 시간표에서 확인')+'</div>';
     else{var cls=tt.rows.filter(function(r){return r.label;});var ci=currentPeriodIndex(tt.rows);var nx=null;for(var i=Math.max(ci,0);i<tt.rows.length;i++){if(tt.rows[i].label){nx=tt.rows[i];break;}}
       c1='<div class="kl">오늘 수업</div><div class="kv">'+cls.length+'<small>교시</small></div><div class="ks">'+(nx?'다음: '+nx.period+'교시 '+esc(nx.label):'오늘 수업 끝')+'</div>';}
@@ -6512,6 +6597,7 @@ async function shareGijangApp(){
     var body=$('v4-tt-body');if(!body)return;
     var tt=myTimetableToday();
     if(!tt){body.innerHTML='<div class="v4-empty">시간표를 불러오는 중입니다...</div>';return;}
+    if(tt.empty){body.innerHTML='<div class="v4-empty">시간표 캐시에 자료가 없습니다.<br>스프레드시트 메뉴 <b>🗓️ 시간표 관리 → 시간표 캐시 지금 업데이트</b>를 한 번 실행하면 표시됩니다.</div>';return;}
     if(!tt.name){body.innerHTML='<div class="v4-empty">현재 기간 시간표에서 내 이름을 찾지 못했습니다.<br>교사 시간표 메뉴에서 직접 선택할 수 있습니다.</div>';return;}
     if(tt.weekend){body.innerHTML='<div class="v4-empty">오늘은 수업이 없는 날입니다.</div>';return;}
     var ci=currentPeriodIndex(tt.rows);
@@ -6619,13 +6705,16 @@ async function shareGijangApp(){
     var w=function(){var r=orig.apply(this,arguments);try{after();}catch(e){console.warn('[v4]',name,e);}return r;};
     w.__v4=true;window[name]=w;
   }
-  var timetableRequested=false;
+  var timetableRequested=false,ttRetries=0;
   function maybeLoadTimetable(){
-    // 대시보드의 '오늘 시간표'를 위해 로그인 후 잠시 뒤 한 번만 시간표를 받아 둡니다.
-    if(timetableRequested||typeof currentAccountId==='undefined'||!currentAccountId)return;
+    // 대시보드의 '오늘 시간표'를 위해 로그인 후 잠시 뒤 시간표를 받아 둡니다. 실패하면 30초마다 최대 5번 다시 시도합니다.
+    if(typeof currentAccountId==='undefined'||!currentAccountId)return;
     if(typeof ensureTimetableLoaded_!=='function')return;
+    var st=typeof timetableLoadState!=='undefined'?timetableLoadState:'none';
+    if(timetableRequested&&(st!=='none'||ttRetries>=5))return;
+    if(timetableRequested)ttRetries++;
     timetableRequested=true;
-    setTimeout(function(){Promise.resolve(ensureTimetableLoaded_()).then(renderAll,renderAll);},2500);
+    setTimeout(function(){Promise.resolve(ensureTimetableLoaded_()).then(function(){ttTried=true;renderAll();},function(){ttTried=true;renderAll();});},timetableRequested&&ttRetries?0:2500);
   }
   function init(){
     setupRail();setupTop();setupDashboard();
@@ -7095,4 +7184,431 @@ async function shareGijangApp(){
   window.v9Roster={summaryHtml:summaryHtml,openModal:openModal};
 })();
 </script>
+<script>
+/* ===== v13: 교직원 명렬 한글(.hwp/.hwpx) 올리기(마스터 전용) ===== */
+(function staffRosterClientParser_() {
+  // 브라우저에서 실행되는 코드입니다. (서버에서는 실행되지 않고, 대화상자·웹 화면에 그대로 넣어 씁니다)
+  // 한글(.hwp 5.x / .hwpx) 파일의 표를 읽어 [성명, 담당, 비고] 목록을 만듭니다.
+  var NAME_HEAD = ['성명', '이름', '교사명', '교직원명', '성함', '직원명', '교원명'];
+  var ROLE_HEAD = /담당|업무|교과|과목|직위|직책|직급|직종|직명|부서|보직|담임|분장/;
+  var NOTE_HEAD = /비고|참고|메모/;
+
+  // 압축 풀기(raw deflate). 한글 파일은 압축 데이터 뒤에 여분 바이트가 붙어 있어 브라우저 기본 기능 대신 직접 풉니다.
+  function inflateRaw(src) {
+    try { return Promise.resolve(inflateSync(src)); } catch (e) { return Promise.reject(new Error('한글 파일 압축을 풀지 못했습니다. 표를 복사해 붙여넣어 주세요.')); }
+  }
+  function inflateSync(src) {
+    var pos = 0, bit = 0, out = new Uint8Array(Math.max(1024, src.length * 4)), op = 0;
+    function need(n) { if (op + n > out.length) { var nb = new Uint8Array(Math.max(out.length * 2, op + n)); nb.set(out); out = nb; } }
+    function bits(n) { var v = 0; for (var i = 0; i < n; i++) { if (pos >= src.length) throw new Error('eof'); v |= ((src[pos] >> bit) & 1) << i; if (++bit === 8) { bit = 0; pos++; } } return v; }
+    function build(lens) {
+      var max = 0, i; for (i = 0; i < lens.length; i++) if (lens[i] > max) max = lens[i];
+      var count = new Array(max + 1).fill(0), next = new Array(max + 2).fill(0), map = {};
+      for (i = 0; i < lens.length; i++) if (lens[i]) count[lens[i]]++;
+      var code = 0; for (i = 1; i <= max; i++) { code = (code + count[i - 1]) << 1; next[i] = code; }
+      for (i = 0; i < lens.length; i++) if (lens[i]) { map[lens[i] + ':' + next[lens[i]]] = i; next[lens[i]]++; }
+      return { map: map, max: max };
+    }
+    function sym(t) { var code = 0; for (var len = 1; len <= t.max; len++) { code = (code << 1) | bits(1); var s = t.map[len + ':' + code]; if (s !== undefined) return s; } throw new Error('bad code'); }
+    var LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+    var DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+    var fixedL = null, fixedD = null, last = 0;
+    while (!last) {
+      last = bits(1); var type = bits(2);
+      if (type === 0) {
+        if (bit) { bit = 0; pos++; }
+        var len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        need(len); out.set(src.subarray(pos, pos + len), op); op += len; pos += len; continue;
+      }
+      var lt, dt;
+      if (type === 1) {
+        if (!fixedL) { var l = []; for (var a = 0; a < 288; a++) l[a] = a < 144 ? 8 : a < 256 ? 9 : a < 280 ? 7 : 8; fixedL = build(l); var dd = []; for (a = 0; a < 30; a++) dd[a] = 5; fixedD = build(dd); }
+        lt = fixedL; dt = fixedD;
+      } else if (type === 2) {
+        var hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, ord = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], cl = new Array(19).fill(0);
+        for (var c = 0; c < hc; c++) cl[ord[c]] = bits(3);
+        var ct = build(cl), lens = [];
+        while (lens.length < hl + hd) {
+          var s = sym(ct);
+          if (s < 16) lens.push(s);
+          else if (s === 16) { var prev = lens[lens.length - 1], r = 3 + bits(2); while (r--) lens.push(prev); }
+          else if (s === 17) { r = 3 + bits(3); while (r--) lens.push(0); }
+          else { r = 11 + bits(7); while (r--) lens.push(0); }
+        }
+        lt = build(lens.slice(0, hl)); dt = build(lens.slice(hl));
+      } else throw new Error('bad block');
+      for (;;) {
+        var v = sym(lt);
+        if (v < 256) { need(1); out[op++] = v; continue; }
+        if (v === 256) break;
+        v -= 257; var n = LB[v] + bits(LE[v]); var dsym = sym(dt); var dist = DB[dsym] + bits(DE[dsym]);
+        need(n); for (var k = 0; k < n; k++) { out[op] = out[op - dist]; op++; }
+      }
+    }
+    return out.subarray(0, op);
+  }
+
+  /* ---- OLE(CFB) 컨테이너 읽기: .hwp ---- */
+  function readCfb(u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var u32 = function(o) { return dv.getUint32(o, true); };
+    var secSize = 1 << dv.getUint16(0x1E, true), miniSize = 1 << dv.getUint16(0x20, true);
+    var nFat = u32(0x2C), dirStart = u32(0x30), cutoff = u32(0x38), miniFatStart = u32(0x3C), difatStart = u32(0x44);
+    var secOff = function(s) { return (s + 1) * secSize; };
+    var fatSecs = [];
+    for (var i = 0; i < 109 && fatSecs.length < nFat; i++) fatSecs.push(u32(0x4C + i * 4));
+    var d = difatStart, guard = 0;
+    while (fatSecs.length < nFat && d < 0xFFFFFFFA && guard++ < 10000) {
+      for (var j = 0; j < secSize / 4 - 1 && fatSecs.length < nFat; j++) fatSecs.push(u32(secOff(d) + j * 4));
+      d = u32(secOff(d) + secSize - 4);
+    }
+    var fat = [];
+    fatSecs.forEach(function(s) { for (var k = 0; k < secSize / 4; k++) fat.push(u32(secOff(s) + k * 4)); });
+    function chain(start, table) { var out = [], s = start, g = 0; while (s < 0xFFFFFFFA && g++ < 1000000) { out.push(s); s = table[s]; } return out; }
+    function readBig(start, size) {
+      var secs = chain(start, fat), out = new Uint8Array(secs.length * secSize);
+      secs.forEach(function(s, n) { out.set(u8.subarray(secOff(s), secOff(s) + secSize), n * secSize); });
+      return size == null ? out : out.subarray(0, size);
+    }
+    var dir = readBig(dirStart), ddv = new DataView(dir.buffer), entries = [];
+    for (var o = 0; o + 128 <= dir.length; o += 128) {
+      var nl = ddv.getUint16(o + 64, true), name = '';
+      for (var c = 0; c < nl / 2 - 1; c++) name += String.fromCharCode(ddv.getUint16(o + c * 2, true));
+      entries.push({ name: name, type: dir[o + 66], left: ddv.getUint32(o + 68, true), right: ddv.getUint32(o + 72, true), child: ddv.getUint32(o + 76, true), start: ddv.getUint32(o + 116, true), size: ddv.getUint32(o + 120, true) });
+    }
+    var root = entries[0];
+    var miniStream = readBig(root.start, root.size);
+    var miniFat = [];
+    if (miniFatStart < 0xFFFFFFFA) { var mf = readBig(miniFatStart), mdv = new DataView(mf.buffer); for (var m = 0; m + 4 <= mf.length; m += 4) miniFat.push(mdv.getUint32(m, true)); }
+    function children(idx) {
+      var out = [], stack = [entries[idx].child], g = 0;
+      while (stack.length && g++ < 100000) { var x = stack.pop(); if (x >= entries.length) continue; out.push(entries[x]); stack.push(entries[x].left, entries[x].right); }
+      return out;
+    }
+    function find(path) {
+      var idx = 0, parts = path.split('/');
+      for (var p = 0; p < parts.length; p++) {
+        var list = children(idx), hit = -1;
+        for (var q = 0; q < list.length; q++) if (list[q].name === parts[p]) hit = entries.indexOf(list[q]);
+        if (hit < 0) return null;
+        idx = hit;
+      }
+      return entries[idx];
+    }
+    function read(e) {
+      if (e.size < cutoff) {
+        var secs = chain(e.start, miniFat), out = new Uint8Array(secs.length * miniSize);
+        secs.forEach(function(s, n) { out.set(miniStream.subarray(s * miniSize, (s + 1) * miniSize), n * miniSize); });
+        return out.subarray(0, e.size);
+      }
+      return readBig(e.start, e.size);
+    }
+    return { find: find, read: read, children: function(path) { var e = find(path); return e ? children(entries.indexOf(e)) : []; } };
+  }
+
+  function paraText(b) {
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), s = '', i = 0;
+    while (i + 1 < b.length) {
+      var ch = dv.getUint16(i, true);
+      if (ch < 32) {
+        if ([0, 10, 13, 24, 25, 26, 27, 28, 29, 30, 31].indexOf(ch) >= 0) { if (ch === 10 || ch === 13) s += '\n'; i += 2; continue; }
+        if (ch === 9) s += ' ';
+        i += 16; continue;
+      }
+      s += String.fromCharCode(ch); i += 2;
+    }
+    return s;
+  }
+
+  // HWP 본문 레코드에서 표만 골라 2차원 배열로 만듭니다.
+  function hwpTables(d, tables, lines) {
+    var dv = new DataView(d.buffer, d.byteOffset, d.byteLength), i = 0, stack = [];
+    while (i + 4 <= d.length) {
+      var h = dv.getUint32(i, true); i += 4;
+      var tag = h & 0x3FF, lvl = (h >> 10) & 0x3FF, size = h >>> 20;
+      if (size === 0xFFF) { size = dv.getUint32(i, true); i += 4; }
+      var b = d.subarray(i, i + size); i += size;
+      while (stack.length && lvl <= stack[stack.length - 1].lvl) stack.pop();
+      var top = stack[stack.length - 1];
+      if (tag === 71 && size >= 4 && String.fromCharCode(b[3], b[2], b[1], b[0]) === 'tbl ') {
+        var t = { lvl: lvl, cells: [], cur: null, ready: false };
+        tables.push(t); stack.push(t); continue;
+      }
+      if (top && tag === 77 && lvl === top.lvl + 1) { top.ready = true; continue; }
+      if (top && top.ready && tag === 72 && lvl === top.lvl + 1 && size >= 16) {
+        var cdv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        top.cur = { col: cdv.getUint16(8, true), row: cdv.getUint16(10, true), text: '' };
+        top.cells.push(top.cur); continue;
+      }
+      if (tag === 67) {
+        var tx = paraText(b);
+        if (top && top.cur && lvl > top.lvl + 1) top.cur.text += tx;
+        else if (!top) lines.push(tx);
+      }
+    }
+  }
+
+  function cellsToGrid(cells) {
+    var grid = [];
+    cells.forEach(function(c) { (grid[c.row] = grid[c.row] || [])[c.col] = String(c.text || '').replace(/\s+/g, ' ').trim(); });
+    for (var r = 0; r < grid.length; r++) { grid[r] = grid[r] || []; for (var k = 0; k < grid[r].length; k++) if (grid[r][k] == null) grid[r][k] = ''; }
+    return grid;
+  }
+
+  function parseHwp(u8) {
+    var cfb = readCfb(u8);
+    var fh = cfb.find('FileHeader');
+    if (!fh) throw new Error('한글(.hwp) 파일이 아닙니다.');
+    var head = cfb.read(fh), flags = new DataView(head.buffer, head.byteOffset).getUint32(36, true);
+    if (flags & 2) throw new Error('암호가 걸린 한글 파일입니다. 암호를 푼 뒤 다시 올려 주세요.');
+    if (flags & 4) throw new Error('배포용 문서는 읽을 수 없습니다. 한글에서 다른 이름으로 저장(일반 문서)한 뒤 올려 주세요.');
+    var secs = cfb.children('BodyText').filter(function(e) { return /^Section\d+$/.test(e.name); })
+      .sort(function(a, b) { return Number(a.name.slice(7)) - Number(b.name.slice(7)); });
+    if (!secs.length) throw new Error('한글 파일 본문을 찾지 못했습니다.');
+    var tables = [], lines = [];
+    return secs.reduce(function(p, e) {
+      return p.then(function() {
+        var raw = cfb.read(e);
+        return (flags & 1 ? inflateRaw(raw) : Promise.resolve(raw)).then(function(d) { hwpTables(d, tables, lines); });
+      });
+    }, Promise.resolve()).then(function() {
+      return { grids: tables.map(function(t) { return cellsToGrid(t.cells); }), lines: lines.join('\n').split('\n') };
+    });
+  }
+
+  /* ---- ZIP 읽기: .hwpx ---- */
+  function readZip(u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), eocd = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('한글(.hwpx) 파일을 읽지 못했습니다.');
+    var n = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true), files = {};
+    for (var k = 0; k < n; k++) {
+      var method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      var name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+      var ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      files[name] = { method: method, data: u8.subarray(ds, ds + csize) };
+      p += 46 + nl + el + cl;
+    }
+    return files;
+  }
+
+  function parseHwpx(u8) {
+    var files = readZip(u8);
+    var names = Object.keys(files).filter(function(n) { return /^Contents\/section\d+\.xml$/i.test(n); })
+      .sort(function(a, b) { return Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]); });
+    if (!names.length) throw new Error('한글(.hwpx) 본문을 찾지 못했습니다.');
+    var grids = [], lines = [];
+    return names.reduce(function(p, n) {
+      return p.then(function() {
+        var f = files[n];
+        return (f.method === 8 ? inflateRaw(f.data) : Promise.resolve(f.data)).then(function(d) {
+          var doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml');
+          var all = doc.getElementsByTagName('*');
+          for (var i = 0; i < all.length; i++) {
+            if (all[i].localName !== 'tbl') continue;
+            var cells = [];
+            var tcs = all[i].getElementsByTagName('*');
+            for (var j = 0; j < tcs.length; j++) {
+              var tc = tcs[j];
+              if (tc.localName !== 'tc') continue;
+              var owner = tc.parentNode; while (owner && owner.localName !== 'tbl') owner = owner.parentNode;
+              if (owner !== all[i]) continue;
+              var addr = null, kids = tc.getElementsByTagName('*'), text = '';
+              for (var m = 0; m < kids.length; m++) {
+                if (kids[m].localName === 'cellAddr' && !addr) addr = kids[m];
+                if (kids[m].localName === 't') text += kids[m].textContent + ' ';
+              }
+              if (addr) cells.push({ col: Number(addr.getAttribute('colAddr')), row: Number(addr.getAttribute('rowAddr')), text: text });
+            }
+            grids.push(cellsToGrid(cells));
+          }
+        });
+      });
+    }, Promise.resolve()).then(function() { return { grids: grids, lines: lines }; });
+  }
+
+  /* ---- 표에서 성명·담당 찾기 ---- */
+  function norm(v) { return String(v == null ? '' : v).replace(/\s+/g, ''); }
+  function cleanName(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (/^[가-힣 ]+$/.test(s)) s = s.replace(/ /g, '');
+    return s;
+  }
+  function looksName(v) { var s = cleanName(v); return /^[가-힣]{2,5}$/.test(s) || /^[A-Za-z][A-Za-z .'-]{1,30}$/.test(s); }
+  function isHeaderWord(v) { var s = norm(v); return NAME_HEAD.indexOf(s) >= 0 || ROLE_HEAD.test(s) || NOTE_HEAD.test(s) || /^(순번|연번|번호)$/.test(s); }
+
+  function fromGrid(grid) {
+    var out = [];
+    var headerRow = -1;
+    for (var r = 0; r < Math.min(grid.length, 10) && headerRow < 0; r++) {
+      if ((grid[r] || []).some(function(c) { return NAME_HEAD.indexOf(norm(c)) >= 0; })) headerRow = r;
+    }
+    var blocks = [];
+    if (headerRow >= 0) {
+      var h = grid[headerRow].map(norm);
+      var nameCols = [];
+      h.forEach(function(c, i) { if (NAME_HEAD.indexOf(c) >= 0) nameCols.push(i); });
+      nameCols.forEach(function(nc, bi) {
+        var end = bi + 1 < nameCols.length ? nameCols[bi + 1] : h.length;
+        var start = bi > 0 ? nameCols[bi - 1] + 1 : 0;
+        var roleCols = [], noteCol = -1;
+        for (var c = start; c < end; c++) {
+          if (c === nc) continue;
+          if (NOTE_HEAD.test(h[c])) { if (c > nc && noteCol < 0) noteCol = c; }
+          else if (ROLE_HEAD.test(h[c]) && (c > nc || !blocks.some(function(b) { return b.roleCols.indexOf(c) >= 0 || b.noteCol === c; }))) roleCols.push(c);
+        }
+        if (!roleCols.length && nc + 1 < end && !NOTE_HEAD.test(h[nc + 1])) roleCols.push(nc + 1);
+        blocks.push({ name: nc, roleCols: roleCols, noteCol: noteCol });
+      });
+    } else {
+      // 제목 줄이 없으면 이름처럼 보이는 칸이 많은 열을 성명으로, 그 오른쪽 열을 담당으로 봅니다.
+      var width = grid.reduce(function(m, row) { return Math.max(m, (row || []).length); }, 0);
+      for (var c2 = 0; c2 < width; c2++) {
+        var hits = grid.filter(function(row) { return looksName((row || [])[c2]); }).length;
+        if (hits >= Math.max(2, grid.length * 0.5) && c2 + 1 < width) blocks.push({ name: c2, roleCols: [c2 + 1], noteCol: -1 });
+      }
+      headerRow = -1;
+    }
+    blocks.forEach(function(b) {
+      for (var r2 = headerRow + 1; r2 < grid.length; r2++) {
+        var row = grid[r2] || [];
+        var name = cleanName(row[b.name]);
+        if (!name || isHeaderWord(name) || !/[가-힣A-Za-z]/.test(name)) continue;
+        var role = b.roleCols.map(function(c) { return String(row[c] || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean).join(' · ');
+        var note = b.noteCol >= 0 ? String(row[b.noteCol] || '').replace(/\s+/g, ' ').trim() : '';
+        out.push([name, role, note]);
+      }
+    });
+    return out;
+  }
+
+  // 표가 없는 글(줄마다 "1 홍길동 국어" 꼴)에서 이름·담당을 찾습니다.
+  function fromLines(lines) {
+    var out = [];
+    lines.forEach(function(line) {
+      var s = String(line || '').replace(/\s+/g, ' ').trim();
+      var m = s.match(/^(?:\d+[.)]?\s+)?([가-힣]{2,5})\s+(.+)$/);
+      if (m && !isHeaderWord(m[1])) out.push([m[1], m[2].trim(), '']);
+    });
+    return out;
+  }
+
+  function pick(parsed) {
+    var best = [];
+    parsed.grids.forEach(function(g) { var rows = fromGrid(g); if (rows.length > best.length) best = rows; });
+    if (!best.length) best = fromLines(parsed.lines || []);
+    if (!best.length) throw new Error('파일에서 성명·담당 표를 찾지 못했습니다. 표 첫 줄에 "성명"과 "담당" 제목이 있는지 확인해 주세요.');
+    return best;
+  }
+
+  function parseFile(file) {
+    return file.arrayBuffer().then(function(buf) {
+      var u8 = new Uint8Array(buf);
+      if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) return parseHwp(u8).then(pick);
+      if (u8[0] === 0x50 && u8[1] === 0x4B) return parseHwpx(u8).then(pick);
+      throw new Error('한글(.hwp, .hwpx) 파일만 읽을 수 있습니다. 표를 복사해 붙여넣는 방법도 있습니다.');
+    });
+  }
+
+  // 한글 표를 복사해 붙여넣은 글(칸은 탭으로 나뉨)을 읽습니다.
+  function parseText(text) {
+    var lines = String(text || '').replace(/\r/g, '').split('\n').filter(function(l) { return l.trim(); });
+    var grid = lines.map(function(l) { return l.split('\t').map(function(c) { return c.trim(); }); });
+    var rows = grid.some(function(r) { return r.length > 1; }) ? fromGrid(grid) : [];
+    if (!rows.length) rows = fromLines(lines);
+    if (!rows.length) throw new Error('붙여넣은 내용에서 성명·담당을 찾지 못했습니다.');
+    return rows;
+  }
+
+  window.StaffRosterParser = { parseFile: parseFile, parseText: parseText };
+})();
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id);};
+  function isMaster(){try{return currentRole==='admin';}catch(e){return false;}}
+  function serverUrl(){try{return String(getTimetableServerUrl()||'').trim();}catch(e){return '';}}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  var rows=[];
+
+  function ensureUi(){
+    var print=$('roster-print-btn');if(!print)return;
+    var b=$('v13-staff-upload-btn');
+    if(!b){
+      b=document.createElement('button');b.type='button';b.id='v13-staff-upload-btn';b.textContent='👥 교직원 명렬 올리기';
+      b.addEventListener('click',function(){openModal();});
+    }
+    b.className=print.className;
+    if(print.previousSibling!==b)print.parentNode.insertBefore(b,print);
+    b.style.display=isMaster()?'':'none';
+  }
+
+  function openModal(){
+    var m=$('v13-staff-modal');
+    if(!m){
+      m=document.createElement('div');m.id='v13-staff-modal';m.className='v9-modal';
+      m.innerHTML='<div class="v9-box"><h3>👥 교직원 명렬 올리기</h3>'+
+        '<p class="v9-note" style="margin:0 0 10px">한글(.hwp/.hwpx) 파일의 표에서 <b>성명</b>과 <b>담당</b>을 찾아 \'교직원 명렬\' 시트에 정리합니다. 적용하면 시트 내용이 이 파일로 <b>모두 바뀝니다</b>.</p>'+
+        '<div class="v13-drop" id="v13-staff-drop">한글 파일을 끌어다 놓거나 <button type="button" class="btn" id="v13-staff-pick">파일 선택</button><input type="file" id="v13-staff-file" accept=".hwp,.hwpx" style="display:none"></div>'+
+        '<details class="v13-paste"><summary>파일이 안 읽히면: 한글에서 표를 복사해 붙여넣기</summary><textarea id="v13-staff-text" placeholder="한글에서 표 전체를 선택하고 복사(Ctrl+C)한 뒤 붙여넣으세요."></textarea><button type="button" class="btn" id="v13-staff-read">붙여넣은 내용 읽기</button></details>'+
+        '<div id="v13-staff-status" class="v9-busy" style="margin-top:10px"></div>'+
+        '<div class="v13-wrap" id="v13-staff-wrap"><table class="v9-sum"><thead><tr><th></th><th>순번</th><th>성명</th><th>담당</th><th>비고</th></tr></thead><tbody id="v13-staff-tb"></tbody></table></div>'+
+        '<div class="v9-act"><button type="button" class="btn" id="v13-staff-close">닫기</button><button type="button" class="btn primary" id="v13-staff-apply">적용하기</button></div></div>';
+      document.body.appendChild(m);
+      var f=$('v13-staff-file'),dz=$('v13-staff-drop');
+      $('v13-staff-pick').addEventListener('click',function(){f.click();});
+      f.addEventListener('change',function(){var x=f.files[0];f.value='';if(x)readFile(x);});
+      ['dragenter','dragover'].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.add('over');});});
+      ['dragleave','drop'].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();dz.classList.remove('over');});});
+      dz.addEventListener('drop',function(e){var x=e.dataTransfer.files[0];if(x)readFile(x);});
+      $('v13-staff-read').addEventListener('click',function(){try{show(StaffRosterParser.parseText($('v13-staff-text').value));}catch(e){msg(e.message,true);}});
+      $('v13-staff-close').addEventListener('click',close);
+      m.addEventListener('click',function(e){if(e.target===m)close();});
+      $('v13-staff-apply').addEventListener('click',apply);
+      $('v13-staff-tb').addEventListener('change',function(e){var i=Number(e.target.getAttribute('data-i'));if(rows[i]){rows[i].on=e.target.checked;e.target.closest('tr').className=e.target.checked?'':'off';count();}});
+    }
+    reset();
+    m.classList.add('show');
+  }
+  function close(){$('v13-staff-modal').classList.remove('show');rows=[];}
+  function msg(t,err){var s=$('v13-staff-status');s.textContent=t;s.className=err?'v9-err':'v9-busy';}
+  function reset(){rows=[];$('v13-staff-tb').innerHTML='';$('v13-staff-wrap').style.display='none';$('v13-staff-apply').style.display='none';$('v13-staff-apply').disabled=false;msg('');}
+  function readFile(file){
+    if(!/\.hwpx?$/i.test(file.name)){msg('한글(.hwp, .hwpx) 파일만 올릴 수 있습니다.',true);return;}
+    msg('파일을 읽는 중입니다...');
+    StaffRosterParser.parseFile(file).then(show).catch(function(e){msg((e&&e.message)||e,true);});
+  }
+  function show(list){
+    rows=list.map(function(v){return {v:v,on:true};});
+    $('v13-staff-tb').innerHTML=rows.map(function(x,i){return '<tr><td><input type="checkbox" checked data-i="'+i+'"></td><td>'+(i+1)+'</td><td>'+esc(x.v[0])+'</td><td>'+esc(x.v[1])+'</td><td>'+esc(x.v[2])+'</td></tr>';}).join('');
+    $('v13-staff-wrap').style.display='block';$('v13-staff-apply').style.display='';
+    count();
+  }
+  function count(){msg('인식한 교직원 '+rows.filter(function(x){return x.on;}).length+'명 (체크를 해제하면 빼고 적용합니다)');}
+  function apply(){
+    var list=rows.filter(function(x){return x.on;}).map(function(x){return x.v;});
+    if(!list.length){msg('적용할 교직원이 없습니다.',true);return;}
+    if(!serverUrl()||!currentAccountId){msg('로그인 후 다시 시도해주세요.',true);return;}
+    var btn=$('v13-staff-apply');btn.disabled=true;btn.textContent='적용 중...';
+    fetch(serverUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'staffRosterUpload',loginId:currentAccountId,password:currentLoginPassword,rows:list})})
+      .then(function(r){return r.json();}).then(function(d){
+        btn.disabled=false;btn.textContent='적용하기';
+        if(!d||!d.success)throw new Error(d&&d.error||'적용하지 못했습니다.');
+        btn.style.display='none';$('v13-staff-wrap').style.display='none';
+        msg('✅ '+(d.message||'적용했습니다.'));
+      }).catch(function(e){btn.disabled=false;btn.textContent='적용하기';msg((e&&e.message)||e,true);});
+  }
+
+  var css=document.createElement('style');
+  css.textContent='.v13-drop{border:2px dashed var(--border,#cbd5e1);border-radius:12px;padding:14px;text-align:center;font-size:13px;color:var(--text-soft,#6b7280)}.v13-drop.over{border-color:var(--accent,#2563eb)}'+
+    '.v13-paste{margin-top:10px;font-size:12.5px}.v13-paste summary{cursor:pointer;color:var(--accent-ink,#2563eb)}.v13-paste textarea{width:100%;height:80px;margin:6px 0;box-sizing:border-box;font-size:12px}'+
+    '.v13-wrap{display:none;max-height:300px;overflow:auto;margin-top:8px}.v13-wrap .v9-sum th{width:auto;position:sticky;top:0;background:var(--surface,#fff)}.v13-wrap tr.off td{opacity:.35;text-decoration:line-through}';
+  document.head.appendChild(css);
+
+  function tick(){try{ensureUi();}catch(e){}}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick);else tick();
+  setTimeout(tick,1500);setTimeout(tick,4000);
+  setInterval(tick,5000);
+})();
+</script>
+
 

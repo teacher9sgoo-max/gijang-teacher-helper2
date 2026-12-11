@@ -6,24 +6,32 @@
 <title>뽑기 게임</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script>
-/* 화면 테마: 게임 설정에서 고른 값 → 없으면 교무 도우미 앱의 테마(gijang_theme_v1)를 따릅니다. */
-(function(){var t='clean';try{var own=localStorage.getItem('classroom_draw_game_v1_theme');var app=localStorage.getItem('gijang_theme_v1');t=(own&&own!=='app')?own:(app||'clean');}catch(e){}
-if(['clean','cute','dark'].indexOf(t)<0)t='clean';document.documentElement.setAttribute('data-theme',t);})();
-</script>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gaegu:wght@700&family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
 <style>
 :root,html[data-theme="clean"]{
-  --bg:#F4F6FB; --surface:#FFFFFF; --surface-2:#F8F9FC; --border:#E5E8F0; --text:#1F2937; --soft:#6B7280; --faint:#9CA3AF;
-  --accent:#4F46E5; --accent-2:#7C3AED; --accent-soft:#EEF2FF; --accent-ink:#4338CA; --on-accent:#fff;
-  --card-a:#6366F1; --card-b:#8B5CF6; --card-shadow:#3730A3; --card-ink:#fff; --radius:16px; --shadow:0 1px 3px rgba(15,23,42,.08);
+  --bg:#F3F7FC; --surface:#FFFFFF; --surface-2:#F6F9FD; --border:#DCE6F2; --text:#1E293B; --soft:#64748B; --faint:#94A3B8;
+  --accent:#2563EB; --accent-2:#3B82F6; --accent-soft:#E8F0FE; --accent-ink:#1D4ED8; --on-accent:#fff;
+  --card-a:#2F6FE4; --card-b:#4C8DF6; --card-shadow:#1E4FAF; --card-ink:#fff; --radius:16px; --shadow:0 1px 3px rgba(15,23,42,.08);
   --overlay:rgba(15,23,42,.55);
 }
-html[data-theme="cute"]{
-  --bg:#FFF5F8; --surface:#FFFFFF; --surface-2:#FFF8FB; --border:#FBDDE8; --text:#4A3B47; --soft:#9C7F90; --faint:#C4A9B8;
-  --accent:#EC4899; --accent-2:#F59E0B; --accent-soft:#FFEAF3; --accent-ink:#DB2777; --on-accent:#fff;
-  --card-a:#FB7185; --card-b:#F472B6; --card-shadow:#BE185D; --card-ink:#fff; --radius:22px; --shadow:0 4px 0 #FAD0DF;
-  --overlay:rgba(80,20,50,.45);
+html[data-theme="bunny"]{
+  --bg:#FFF4F8; --surface:#FFFFFF; --surface-2:#FFF7FB; --border:#FBD3E3; --text:#5A4152; --soft:#A37E93; --faint:#CDB0C0;
+  --accent:#F472B6; --accent-2:#FBBF24; --accent-soft:#FFE4F1; --accent-ink:#DB2777; --on-accent:#fff;
+  --card-a:#FB7185; --card-b:#F9A8D4; --card-shadow:#E0619C; --card-ink:#fff; --radius:24px; --shadow:0 5px 0 #F9C9DC;
+  --overlay:rgba(80,20,50,.45); --font-head:'Jua'; --font-body:'Gowun Dodum';
+}
+html[data-theme="bear"]{
+  --bg:#FFF8EC; --surface:#FFFDF8; --surface-2:#FFF6E6; --border:#F3DDB8; --text:#5B4632; --soft:#A38866; --faint:#CDB896;
+  --accent:#E09A50; --accent-2:#F6C76B; --accent-soft:#FFEFD6; --accent-ink:#B0631F; --on-accent:#fff;
+  --card-a:#D9904A; --card-b:#F2B872; --card-shadow:#A8652A; --card-ink:#fff; --radius:24px; --shadow:0 5px 0 #EFD6AE;
+  --overlay:rgba(70,40,10,.45); --font-head:'Gaegu'; --font-body:'Gowun Dodum';
+}
+html[data-theme="cloud"]{
+  --bg:#EEF8FF; --surface:#FFFFFF; --surface-2:#F4FAFF; --border:#CDE6F7; --text:#3C5468; --soft:#7C98AE; --faint:#AFC6D6;
+  --accent:#4FB0EA; --accent-2:#FFD54F; --accent-soft:#E1F2FD; --accent-ink:#1A7DBB; --on-accent:#fff;
+  --card-a:#4FB0EA; --card-b:#8FD3FA; --card-shadow:#2A85BB; --card-ink:#fff; --radius:26px; --shadow:0 5px 0 #CBE3F3;
+  --overlay:rgba(20,50,80,.45); --font-head:'Jua'; --font-body:'Jua';
 }
 html[data-theme="dark"]{
   --bg:#0B1120; --surface:#111827; --surface-2:#1A2233; --border:#243045; --text:#E2E8F0; --soft:#94A3B8; --faint:#64748B;
@@ -34,7 +42,14 @@ html[data-theme="dark"]{
 *{box-sizing:border-box;}
 html,body{margin:0;}
 body{background:var(--bg); color:var(--text); font-family:'Noto Sans KR',-apple-system,'Segoe UI','Malgun Gothic',sans-serif; min-height:100vh;}
-html[data-theme="cute"] body{background-image:radial-gradient(#FBCFE8 1.2px,transparent 1.2px); background-size:22px 22px;}
+html[data-theme="bunny"] body{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%B0%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8C%B8%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%A5%95%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%92%97%3C/text%3E%3C/svg%3E");}
+html[data-theme="bear"] body{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%BB%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8D%AF%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%F0%9F%8D%AA%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.18%22%20text-anchor%3D%22middle%22%3E%E2%AD%90%3C/text%3E%3C/svg%3E");}
+html[data-theme="cloud"] body{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Ctext%20x%3D%2220%22%20y%3D%2230%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%98%81%EF%B8%8F%3C/text%3E%3Ctext%20x%3D%2280%22%20y%3D%2290%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%F0%9F%90%A5%3C/text%3E%3Ctext%20x%3D%2285%22%20y%3D%2225%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%AD%90%3C/text%3E%3Ctext%20x%3D%2225%22%20y%3D%2295%22%20font-size%3D%2222%22%20opacity%3D%220.22%22%20text-anchor%3D%22middle%22%3E%E2%98%81%EF%B8%8F%3C/text%3E%3C/svg%3E");}
+html[data-theme="bunny"] body,html[data-theme="bear"] body,html[data-theme="cloud"] body{background-size:120px 120px; font-family:var(--font-body),'Noto Sans KR',sans-serif;}
+html[data-theme="bear"] #title-text,html[data-theme="bear"] #badge-text,html[data-theme="bear"] .card-num{font-family:'Gaegu','Jua',sans-serif; font-weight:700;}
+#title-text .mascot{display:none;}
+html[data-theme="bunny"] #title-text .mascot,html[data-theme="bear"] #title-text .mascot,html[data-theme="cloud"] #title-text .mascot{display:inline-block; margin-left:10px; font-size:.8em; animation:mbob 2s ease-in-out infinite;}
+@keyframes mbob{50%{transform:translateY(-4px) rotate(-6deg);}}
 .jua{font-family:'Jua','Noto Sans KR',sans-serif; font-weight:400;}
 button{font-family:inherit; cursor:pointer;}
 #fx-canvas{position:fixed; inset:0; pointer-events:none; z-index:80;}
@@ -44,7 +59,7 @@ button{font-family:inherit; cursor:pointer;}
 .head{display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:14px;}
 #badge-text{display:inline-block; font-family:'Jua',sans-serif; font-size:15px; color:var(--accent-ink); background:var(--accent-soft); border:1px solid var(--border); border-radius:99px; padding:5px 14px;}
 #title-text{font-family:'Jua',sans-serif; font-weight:400; font-size:44px; line-height:1.15; margin:8px 0 0; color:var(--text); letter-spacing:-.01em;}
-html[data-theme="cute"] #title-text{color:var(--accent-ink);}
+html[data-theme="bunny"] #title-text,html[data-theme="bear"] #title-text,html[data-theme="cloud"] #title-text{color:var(--accent-ink);}
 .tools{display:flex; gap:8px; align-items:center;}
 .tbtn{height:42px; min-width:42px; padding:0 14px; border-radius:12px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:14px; font-weight:700; box-shadow:var(--shadow); display:inline-flex; align-items:center; justify-content:center; gap:6px;}
 .tbtn:hover{border-color:var(--accent); color:var(--accent-ink);}
@@ -182,13 +197,7 @@ html[data-theme="dark"] .c-gray{background:#1E2635; color:#CBD5E1; border-color:
     <div id="cfg-tiers"></div>
     <div class="total-row"><span>전체 카드 <b id="cfg-total">0</b>장 (1~60장)</span><button id="cfg-default" class="linkbtn" type="button">기본값으로 되돌리기</button></div>
     <p class="note">배지·제목만 바꾸면 진행 중인 판이 유지됩니다. 당첨 항목 장수를 바꾸면 저장할 때 카드가 새로 섞입니다.</p>
-    <span class="flabel" style="margin-top:14px">화면 테마</span>
-    <div class="seg" id="cfg-theme">
-      <button type="button" data-t="app">교무 도우미와 같게</button>
-      <button type="button" data-t="clean">깔끔함</button>
-      <button type="button" data-t="cute">귀여움</button>
-      <button type="button" data-t="dark">어두움</button>
-    </div>
+    
     <div id="cfg-error"></div>
     <div class="mact">
       <button id="settings-cancel" class="tbtn" type="button">취소</button>
@@ -429,7 +438,7 @@ html[data-theme="dark"] .c-gray{background:#1E2635; color:#CBD5E1; border-color:
   function renderHeader() {
     $('badge-text').textContent = state.config.badge || '';
     $('badge-text').style.display = state.config.badge ? '' : 'none';
-    $('title-text').textContent = state.config.title || '';
+    $('title-text').textContent = state.config.title || ''; applyTheme();
     document.title = state.config.title || '뽑기 게임';
   }
 
@@ -594,7 +603,7 @@ html[data-theme="dark"] .c-gray{background:#1E2635; color:#CBD5E1; border-color:
   $('btn-settings').addEventListener('click', function () {
     if (openOverlay) return;
     fillSettings(state.config);
-    pendingTheme = themeChoice(); markTheme(pendingTheme);
+
     show('settings-overlay');
     $('cfg-badge').focus();
   });
@@ -613,30 +622,18 @@ html[data-theme="dark"] .c-gray{background:#1E2635; color:#CBD5E1; border-color:
                       JSON.stringify(state.config.tiers.map(function (t) { return t.count; }));
     var textChanged = JSON.stringify(cfg.tiers) !== JSON.stringify(state.config.tiers);
     hide('settings-overlay');
-    if (pendingTheme) { store.set(THEME_KEY, pendingTheme); applyTheme(); }
+
     if (deckChanged) newGame(cfg);
     else { state.config = cfg; save(); }
     if (deckChanged || textChanged) renderAll(); else renderHeader();
   });
 
 
-  /* ================= 화면 테마 ================= */
-  var THEME_KEY = STORAGE_KEY + '_theme';
-  function themeChoice() { return store.get(THEME_KEY) || 'app'; }
-  function applyTheme() {
-    var c = themeChoice(), t = c;
-    if (c === 'app') { try { t = window.localStorage.getItem('gijang_theme_v1') || 'clean'; } catch (e) { t = 'clean'; } }
-    if (['clean', 'cute', 'dark'].indexOf(t) < 0) t = 'clean';
-    document.documentElement.setAttribute('data-theme', t);
-  }
+  /* ================= 화면 디자인 =================
+     카드뽑기는 교무 도우미 테마와 관계없이 기본(파랑) 디자인 하나로 고정합니다. */
   var pendingTheme = null;
-  function markTheme(v) { $('cfg-theme').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === v); }); }
-  $('cfg-theme').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    pendingTheme = b.getAttribute('data-t'); markTheme(pendingTheme);
-  });
-  // 교무 도우미에서 테마를 바꾸면 이 화면도 따라 바뀝니다.
-  window.addEventListener('storage', function (e) { if (e.key === 'gijang_theme_v1' || e.key === THEME_KEY) applyTheme(); });
+  function markTheme() {}
+  function applyTheme() { document.documentElement.setAttribute('data-theme', 'clean'); }
 
   /* ================= 키보드 ================= */
   document.addEventListener('keydown', function (e) {
