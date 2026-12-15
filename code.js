@@ -1,8 +1,8 @@
 /**
  * 기장중학교 교사 회원 명부 쓰기 전용 웹 앱
  *
- * 대상 스프레드시트: 1_qIRbv44zWd9yv4yNzTQ0frXTvILl2-iejzPqhF8i2w
- * 대상 시트: 교사 아이디 비번
+ * 독립형(스프레드시트에 묶이지 않은) Apps Script 웹앱입니다.
+ * 연결할 스프레드시트는 웹앱 주소 뒤에 ?page=setup 을 붙여 연 '관리자 설정' 화면에서 고릅니다.
  *
  * 교무 도우미 웹 앱 전체의 서버 역할(시트 읽기·로그인·저장·시간표 캐시·회원 명부)을 담당합니다.
  */
@@ -28,7 +28,10 @@ function openSpreadsheet_(id) {
 // 자주 읽는 시트는 5분 동안 서버 캐시에 보관합니다. 웹앱에서 저장하거나 시트를 직접 편집하면(onEdit) 해당 시트 캐시를 바로 지웁니다.
 const SHEET_CACHE_SECONDS = 300;
 function sheetCacheKey_(name) {
-  return 'sheet:v1:' + Utilities.base64EncodeWebSafe(String(name || ''), Utilities.Charset.UTF_8);
+  // 연결된 스프레드시트가 바뀌면 이전 시트의 캐시를 쓰지 않도록 시트 ID를 키에 넣습니다.
+  let home = '';
+  try { home = homeSpreadsheetId_().slice(0, 16); } catch (e) {}
+  return 'sheet:v2:' + home + ':' + Utilities.base64EncodeWebSafe(String(name || ''), Utilities.Charset.UTF_8);
 }
 function cachedSheetRows_(spreadsheet, name) {
   const cache = CacheService.getScriptCache();
@@ -70,24 +73,25 @@ function clearLoginFails_(loginId) {
   if (cache.get(key)) cache.remove(key);
 }
 
-// 스프레드시트 ID를 코드에 고정하지 않습니다. 이 앱스크립트가 연결된(확장 프로그램 → Apps Script로 연)
-// 스프레드시트를 자동으로 사용합니다. 새 스프레드시트를 만들어도 코드만 붙여 넣으면 됩니다.
+// 스프레드시트 ID를 코드에 고정하지 않습니다. 스크립트 속성 HOME_SPREADSHEET_ID에 저장된 스프레드시트를 씁니다.
+// (예전처럼 스프레드시트에 묶어서 써도, 처음 한 번 연결된 스프레드시트를 자동으로 저장해 씁니다.)
 const HOME_SPREADSHEET_PROPERTY = 'HOME_SPREADSHEET_ID';
+var HOME_SPREADSHEET_MEMO_ = '';
 function homeSpreadsheetId_() {
+  if (HOME_SPREADSHEET_MEMO_) return HOME_SPREADSHEET_MEMO_;
   const props = PropertiesService.getScriptProperties();
-  try {
-    const active = SpreadsheetApp.getActiveSpreadsheet();
-    if (active) {
-      const id = active.getId();
-      if (props.getProperty(HOME_SPREADSHEET_PROPERTY) !== id) props.setProperty(HOME_SPREADSHEET_PROPERTY, id);
-      return id;
-    }
-  } catch (e) {}
-  const saved = props.getProperty(HOME_SPREADSHEET_PROPERTY);
-  if (saved) return saved;
-  throw new Error('이 앱스크립트가 스프레드시트에 연결되어 있지 않습니다. 스프레드시트에서 [확장 프로그램 → Apps Script]를 열어 코드를 붙여 넣어 주세요.');
+  let id = props.getProperty(HOME_SPREADSHEET_PROPERTY) || '';
+  if (!id) {
+    try {
+      const active = SpreadsheetApp.getActiveSpreadsheet();
+      if (active) { id = active.getId(); props.setProperty(HOME_SPREADSHEET_PROPERTY, id); }
+    } catch (e) {}
+  }
+  if (!id) throw new Error('연결된 스프레드시트가 없습니다. 웹앱 주소 뒤에 ?page=setup 을 붙여 관리자 설정 화면에서 스프레드시트를 연결하세요.');
+  HOME_SPREADSHEET_MEMO_ = id;
+  return id;
 }
-const CODE_VERSION = '2026-12-11-v13';
+const CODE_VERSION = '2026-12-11-v15';
 const ROSTER_SHEET_NAME = '교사 아이디 비번';
 const TEACHER_PERMISSION_SHEET_NAME = '교사 권한 관리';
 const ROSTER_SECRET_PROPERTY = 'SHEET_WRITE_SECRET';
@@ -136,17 +140,7 @@ function onOpen() {
  * 스프레드시트 API로 값을 바꾸는 것(sort 포함)은 onEdit을 다시 부르지 않으므로 무한 반복 걱정은 없습니다.
  */
 function onEdit(e) {
-  try {
-    if (!e || !e.range) return;
-    const sheet = e.range.getSheet();
-    invalidateSheetCache_([sheet.getName()]);
-    if (normalizeHeader_(sheet.getName()) === normalizeHeader_(SITE_CONFIG_SHEET_NAME)) invalidateSiteConfigCache_();
-    if (normalizeHeader_(sheet.getName()) !== normalizeHeader_(CALENDAR_SHEET_NAME)) return;
-    if (e.range.getRow() < 2) return; // 제목 행(1행) 편집은 정렬 대상이 아니므로 건너뜁니다.
-    sortCalendarSheetByDate_(sheet);
-  } catch (error) {
-    // 정렬 중 문제가 생겨도 사용자의 시트 편집 자체는 막지 않습니다.
-  }
+  handleSheetEdit(e);
 }
 
 function menuCreateSiteConfigSheet_() {
@@ -154,7 +148,7 @@ function menuCreateSiteConfigSheet_() {
   try {
     const sheet = siteConfigSheet_();
     writeSiteConfigToSheet_(readSiteConfig_()); // 항목 이름을 항상 최신 한글 라벨로 맞춰줍니다.
-    SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sheet);
+    try { SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sheet); } catch (e) {}
     ui.alert('사이트 설정 시트 준비 완료', `'${SITE_CONFIG_SHEET_NAME}' 시트를 확인·정리했습니다. '주소/값' 칸을 직접 고치면 웹앱에 바로 반영됩니다.\n\n'시트 주소' 칸은 전체 링크를 그대로 붙여넣으셔도 됩니다.`, ui.ButtonSet.OK);
   } catch (error) {
     ui.alert('오류', errorMessage_(error), ui.ButtonSet.OK);
@@ -162,11 +156,11 @@ function menuCreateSiteConfigSheet_() {
 }
 
 function menuSyncTimetableCache_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  spreadsheet.toast('컴시간 원본에서 최신 시간표를 가져오는 중입니다...', '시간표 관리', 20);
+  const spreadsheet = homeSpreadsheet_();
+  toast_('컴시간 원본에서 최신 시간표를 가져오는 중입니다...', '시간표 관리', 20);
   try {
     const result = syncTimetableCache();
-    spreadsheet.toast(`${result.periods}개 기간, ${result.rows}개 수업 행을 시간표 캐시에 저장했습니다.`, '시간표 업데이트 완료', 10);
+    toast_(`${result.periods}개 기간, ${result.rows}개 수업 행을 시간표 캐시에 저장했습니다.`, '시간표 업데이트 완료', 10);
     SpreadsheetApp.getUi().alert('시간표 캐시 업데이트 완료', `${result.periods}개 기간의 ${result.rows}개 수업 행을 ‘시간표 캐시’ 시트에 저장했습니다.`, SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (error) {
     SpreadsheetApp.getUi().alert('시간표 캐시 업데이트 실패', errorMessage_(error), SpreadsheetApp.getUi().ButtonSet.OK);
@@ -174,8 +168,8 @@ function menuSyncTimetableCache_() {
 }
 
 function menuEnableTimetableTrigger_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  spreadsheet.toast('30분 자동 업데이트를 설정하고 첫 동기화를 실행합니다...', '시간표 관리', 20);
+  const spreadsheet = homeSpreadsheet_();
+  toast_('30분 자동 업데이트를 설정하고 첫 동기화를 실행합니다...', '시간표 관리', 20);
   try {
     const result = createTimetableTrigger();
     SpreadsheetApp.getUi().alert('30분 자동 업데이트 설정 완료', `지금 시간표를 갱신했고, 이후 30분마다 자동 갱신합니다.\n(${result.rows}개 수업 행 저장)`, SpreadsheetApp.getUi().ButtonSet.OK);
@@ -190,7 +184,7 @@ function menuDisableTimetableTrigger_() {
 }
 
 function menuShowTimetableSyncStatus_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = homeSpreadsheet_();
   const sheet = spreadsheet.getSheetByName(TIMETABLE_SHEET_NAME);
   const rows = sheet ? Math.max(0, sheet.getLastRow() - 1) : 0;
   const lastSync = PropertiesService.getScriptProperties().getProperty('TIMETABLE_LAST_SYNC') || '기록 없음';
@@ -218,9 +212,9 @@ const SITE_CONFIG_DEFAULTS = {
 };
 const QUICK_LINKS_POSITIONS = ['top', 'right', 'left', 'bottom'];
 
+// 자료는 항상 연결된 스프레드시트(HOME_SPREADSHEET_ID)에서 읽고 씁니다.
+// (예전에는 '사이트 설정' 시트의 시트 주소를 따랐지만, 시트를 복사해 쓰면 옛 시트로 저장되는 문제가 있어 연결 설정 하나로 통일했습니다.)
 function configuredSpreadsheetId_() {
-  const value = readSiteConfig_().sheetId;
-  if (/^[A-Za-z0-9_-]{20,}$/.test(String(value || ''))) return String(value);
   return homeSpreadsheetId_();
 }
 
@@ -337,6 +331,7 @@ function readSiteConfigFromSheet_() {
   } catch (error) {
     // 시트를 못 읽는 경우(권한 문제 등)에도 기본값으로 계속 동작합니다.
   }
+  try { config.sheetId = homeSpreadsheetId_(); } catch (e) {}
   return config;
 }
 
@@ -373,12 +368,15 @@ function siteConfigUpdate_(request) {
   const account = accountWithPermissions_(request.loginId, request.password);
   if (!account.isMaster) throw new Error('사이트 설정은 마스터 계정만 변경할 수 있습니다.');
   const input = request.config || {};
-  const config = readSiteConfig_();
-  if (input.sheetId != null) {
+  let notice = '';
+  if (input.sheetId != null && String(input.sheetId).trim()) {
     const id = extractSheetId_(input.sheetId);
     if (!id) throw new Error('시트 주소(링크) 또는 ID가 올바르지 않습니다.');
-    config.sheetId = id;
+    // 다른 스프레드시트 주소를 저장하면 그 스프레드시트로 연결을 바꾸고 필요한 시트를 만듭니다.
+    if (id !== homeSpreadsheetId_()) notice = connectSpreadsheet_(id).message;
   }
+  const config = readSiteConfig_();
+  config.sheetId = homeSpreadsheetId_();
   ['writeApiUrl', 'timetableOfficialUrl', 'timetableServerUrl', 'windowsInstallerUrl'].forEach(function(key) {
     if (input[key] != null) config[key] = cleanSiteUrl_(input[key]);
   });
@@ -391,7 +389,7 @@ function siteConfigUpdate_(request) {
   writeSiteConfigToSheet_(config);
   invalidateSiteConfigCache_();
   PropertiesService.getScriptProperties().setProperty(SITE_CONFIG_PROPERTY, JSON.stringify(config)); // 백업용으로 계속 같이 저장
-  return json_({ success: true, config: config, message: '사이트 설정이 저장되었습니다.' });
+  return json_({ success: true, config: config, notice: notice, message: notice || '사이트 설정이 저장되었습니다.' });
 }
 
 /* ---------------- 시트 읽기·로그인을 서버가 대신 처리 (스프레드시트를 비공개로 돌려도 동작) ---------------- */
@@ -527,13 +525,14 @@ function doGet(e) {
   // 카드 뽑기 게임: 배포 주소 뒤에 ?page=draw 를 붙이면 Apps Script 프로젝트의 'draw-game' HTML 파일을 화면으로 보여줍니다.
   const page = String(e && e.parameter && e.parameter.page || '').trim();
   if (page === 'draw') return drawGamePage_();
+  if (page === 'setup') return setupPage_();
   const action = String(e && e.parameter && e.parameter.action || '').trim();
   const callback = String(e && e.parameter && e.parameter.callback || '').trim();
   if (action === 'siteConfigGet') {
     const data = { success: true, config: readSiteConfig_() };
     return jsonp_(data, callback);
   }
-  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload', 'staffRosterUpload'] }, callback);
+  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload', 'staffRosterUpload', 'standalone', 'adminTool'] }, callback);
 }
 
 /** 카드 뽑기 게임 화면 (HtmlService). Apps Script 편집기에서 HTML 파일 'draw-game'을 만들고 draw-game.html 내용을 붙여 넣어야 합니다. */
@@ -570,6 +569,7 @@ function doPost(e) {
     if (action === 'memberDelete') return memberDelete_(request);
     if (action === 'rosterUpload') return rosterUploadWeb_(request);
     if (action === 'staffRosterUpload') return staffRosterUploadWeb_(request);
+    if (action === 'adminTool') return adminToolWeb_(request);
     requireSecret_(request.secret);
 
     const lock = LockService.getScriptLock();
@@ -1082,7 +1082,7 @@ function createProgressSheet_() {
 /** Apps Script에서 직접 실행하면 수업 진도 시트만 미리 생성합니다. */
 function createProgressSheet() {
   const sheet = createProgressSheet_();
-  SpreadsheetApp.getActiveSpreadsheet().toast('수업 진도 시트를 준비했습니다: ' + sheet.getName(), '수업 진도', 5);
+  toast_('수업 진도 시트를 준비했습니다: ' + sheet.getName(), '수업 진도', 5);
 }
 
 /** Apps Script에서 직접 실행하면 수업 진도 시트의 현재 상태를 로그로 확인합니다. */
@@ -1132,13 +1132,13 @@ function getWeeklyDutyRotation_(sheet) {
 }
 
 function createWeeklyDutyRotationSheet() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = homeSpreadsheet_();
   let sheet = spreadsheet.getSheetByName(WEEKLY_DUTY_ROTATION_SHEET_NAME);
   if (!sheet) sheet = spreadsheet.insertSheet(WEEKLY_DUTY_ROTATION_SHEET_NAME);
   if (sheet.getLastRow() > 0) {
     updateWeeklyDutyRotationStatus();
-    spreadsheet.toast('기존 조별 반복 당번표를 열었습니다. 담당자 이름과 반복 체크는 시트에서 바로 수정할 수 있습니다.', '조별 당번표 관리', 8);
-    spreadsheet.setActiveSheet(sheet);
+    toast_('기존 조별 반복 당번표를 열었습니다. 담당자 이름과 반복 체크는 시트에서 바로 수정할 수 있습니다.', '조별 당번표 관리', 8);
+    try { spreadsheet.setActiveSheet(sheet); } catch (e) {}
     return sheet;
   }
 
@@ -1164,8 +1164,8 @@ function createWeeklyDutyRotationSheet() {
   sheet.getRange('A1:G18').setVerticalAlignment('middle');
   sheet.getRange('A1:G18').setHorizontalAlignment('center');
   updateWeeklyDutyRotationStatus();
-  spreadsheet.setActiveSheet(sheet);
-  spreadsheet.toast('1조·2조 반복 당번표를 만들었습니다. ‘반복 확인’ 체크를 이용해 이번 주 담당을 관리하세요.', '조별 당번표 관리', 10);
+  try { spreadsheet.setActiveSheet(sheet); } catch (e) {}
+  toast_('1조·2조 반복 당번표를 만들었습니다. ‘반복 확인’ 체크를 이용해 이번 주 담당을 관리하세요.', '조별 당번표 관리', 10);
   invalidateSheetCache_([WEEKLY_DUTY_ROTATION_SHEET_NAME]);
   return sheet;
 }
@@ -1183,7 +1183,7 @@ function writeDutyGroup_(sheet, startRow, groupName, rows) {
 }
 
 function updateWeeklyDutyRotationStatus() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = homeSpreadsheet_();
   const sheet = spreadsheet.getSheetByName(WEEKLY_DUTY_ROTATION_SHEET_NAME) || createWeeklyDutyRotationSheet();
   const group = getWeeklyDutyRotation_(sheet);
   const activeGroupRow = group === 1 ? 4 : 12;
@@ -1191,17 +1191,17 @@ function updateWeeklyDutyRotationStatus() {
   sheet.getRange('G2').setValue(group + '조');
   sheet.getRange(activeGroupRow, 1, 1, 7).setBackground('#C9E66D');
   sheet.getRange(inactiveGroupRow, 1, 1, 7).setBackground(group === 1 ? '#FDE8DC' : '#E6F0E9');
-  spreadsheet.toast('이번 주는 ' + group + '조 담당입니다. 해당 조의 ‘반복 확인’ 체크를 관리하세요.', '조별 당번표 관리', 8);
+  toast_('이번 주는 ' + group + '조 담당입니다. 해당 조의 ‘반복 확인’ 체크를 관리하세요.', '조별 당번표 관리', 8);
   invalidateSheetCache_([WEEKLY_DUTY_ROTATION_SHEET_NAME]);
   return { group: group, monday: formatDateKo_(mondayOf_(new Date())) };
 }
 
 function showWeeklyDutyRotationStatus() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = homeSpreadsheet_();
   const sheet = spreadsheet.getSheetByName(WEEKLY_DUTY_ROTATION_SHEET_NAME) || createWeeklyDutyRotationSheet();
   const result = updateWeeklyDutyRotationStatus();
   SpreadsheetApp.getUi().alert('이번 주 조별 당번', result.monday + ' 주간은 ' + result.group + '조 담당입니다.\n\n당번표 시트에서 담당 교사 이름을 수정하고, 확인한 업무는 마지막 열의 체크박스를 선택하세요.', SpreadsheetApp.getUi().ButtonSet.OK);
-  spreadsheet.setActiveSheet(sheet);
+  try { spreadsheet.setActiveSheet(sheet); } catch (e) {}
 }
 
 /* ---------------- 조별 반복 주간 당번표 끝 ---------------- */
@@ -1219,8 +1219,8 @@ function setupTeacherPermissionColumns() {
   const headers = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getDisplayValues()[0].map(String);
   const permissionSheet = ensureTeacherPermissionSheet_(sheet);
   const spreadsheet = openSpreadsheet_(configuredSpreadsheetId_());
-  spreadsheet.toast('교사 권한 관리 시트를 만들고 계정을 동기화했습니다: ' + permissionSheet.getName(), '교사 권한 관리', 8);
-  spreadsheet.setActiveSheet(permissionSheet);
+  toast_('교사 권한 관리 시트를 만들고 계정을 동기화했습니다: ' + permissionSheet.getName(), '교사 권한 관리', 8);
+  try { spreadsheet.setActiveSheet(permissionSheet); } catch (e) {}
   return { rosterHeaders: headers, permissionSheet: permissionSheet.getName(), spreadsheetId: configuredSpreadsheetId_() };
 }
 
@@ -2358,12 +2358,239 @@ function staffRosterClientParser_() {
   window.StaffRosterParser = { parseFile: parseFile, parseText: parseText };
 }
 
+
+/* ---------------- 독립형 웹앱: 연결할 스프레드시트를 설정으로 바꿉니다 ---------------- */
+// 이 앱스크립트는 스프레드시트에 묶이지 않은 '독립형' 프로젝트로 씁니다.
+// 연결된 스프레드시트 ID는 스크립트 속성 HOME_SPREADSHEET_ID에 저장되고, 아래 방법으로 바꿉니다.
+//  1) 웹앱 주소 뒤에 ?page=setup 을 붙여 연 '관리자 설정' 화면 (스크립트 소유자 또는 마스터)
+//  2) 웹 화면 [⚙️ 사이트 설정 → 스프레드시트] 주소 저장 (마스터)
+//  3) 앱스크립트 편집기에서 setupNewSpreadsheet 실행 (새 스프레드시트를 만들어 연결)
+// 연결을 바꿔도 /exec 주소는 그대로이므로 재배포·주소 교체가 필요 없습니다.
+const SHEET_EDIT_TRIGGER_HANDLER = 'handleSheetEdit';
+
+function homeSpreadsheet_() {
+  return openSpreadsheet_(homeSpreadsheetId_());
+}
+
+function hasHomeSpreadsheet_() {
+  try { return !!homeSpreadsheetId_(); } catch (e) { return false; }
+}
+
+function toast_(message, title, seconds) {
+  try { const active = SpreadsheetApp.getActiveSpreadsheet(); if (active) active.toast(message, title, seconds); } catch (e) {}
+}
+
+function uiAlert_(title, message) {
+  try { const ui = SpreadsheetApp.getUi(); ui.alert(title, message, ui.ButtonSet.OK); } catch (e) { Logger.log(title + '\n' + message); }
+}
+
+function webAppUrl_() {
+  try { return String(ScriptApp.getService().getUrl() || '').replace(/\/dev$/, '/exec'); } catch (e) { return ''; }
+}
+
+function isScriptOwner_() {
+  try {
+    const active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+    const owner = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+    return !!active && active === owner;
+  } catch (e) { return false; }
+}
+
+// 시트를 직접 고쳤을 때 캐시 비우기·학사일정 정렬을 하려면, 독립형에서는 설치형 '수정 시' 트리거가 필요합니다.
+function installSheetEditTrigger_(spreadsheetId) {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === SHEET_EDIT_TRIGGER_HANDLER) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger(SHEET_EDIT_TRIGGER_HANDLER).forSpreadsheet(spreadsheetId).onEdit().create();
+}
+
+/**
+ * 스프레드시트를 연결합니다. 필요한 시트가 없으면 만들고(setupAll), 새 스프레드시트에 교사 계정이 없으면
+ * 이전 스프레드시트의 '교사 아이디 비번'·'교사 권한 관리' 시트를 복사해 와서 지금 쓰던 계정으로 계속 로그인할 수 있게 합니다.
+ */
+function connectSpreadsheet_(idOrUrl) {
+  const id = extractSheetId_(idOrUrl);
+  if (!id) throw new Error('스프레드시트 주소(링크) 또는 ID가 올바르지 않습니다.');
+  let target;
+  try { target = SpreadsheetApp.openById(id); }
+  catch (e) { throw new Error('스프레드시트를 열 수 없습니다. 앱스크립트 소유자 계정이 편집할 수 있는 스프레드시트인지 확인하세요.'); }
+  const props = PropertiesService.getScriptProperties();
+  const oldId = props.getProperty(HOME_SPREADSHEET_PROPERTY) || '';
+  let oldConfig = null, copied = [];
+  if (oldId && oldId !== id) {
+    try {
+      oldConfig = readSiteConfig_();
+      const old = SpreadsheetApp.openById(oldId);
+      [ROSTER_SHEET_NAME, TEACHER_PERMISSION_SHEET_NAME].forEach(function(name) {
+        const src = old.getSheetByName(name);
+        if (!src || target.getSheetByName(name)) return;
+        src.copyTo(target).setName(name);
+        copied.push(name);
+      });
+    } catch (e) {}
+  }
+  props.setProperty(HOME_SPREADSHEET_PROPERTY, id);
+  HOME_SPREADSHEET_MEMO_ = id;
+  SPREADSHEET_MEMO_ = {};
+  invalidateSiteConfigCache_();
+  try { installSheetEditTrigger_(id); } catch (e) {}
+  const msg = setupAll({ silent: true });
+  // 이전 사이트 설정(학교 코드·주소 등)을 새 스프레드시트에도 이어서 씁니다.
+  const config = Object.assign({}, oldConfig || readSiteConfig_());
+  config.sheetId = id;
+  const exec = webAppUrl_();
+  if (exec && /\/exec$/.test(exec)) config.writeApiUrl = exec;
+  writeSiteConfigToSheet_(config);
+  invalidateSiteConfigCache_();
+  return {
+    success: true,
+    spreadsheetId: id,
+    name: target.getName(),
+    url: target.getUrl(),
+    copied: copied,
+    message: "'" + target.getName() + "' 스프레드시트를 연결했습니다." + (copied.length ? '\n이전 스프레드시트에서 복사: ' + copied.join(', ') : '') + '\n\n' + msg
+  };
+}
+
+function createAndConnectSpreadsheet_(name) {
+  const title = String(name || '').trim() || ('교무 도우미 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy'));
+  const ss = SpreadsheetApp.create(title);
+  return connectSpreadsheet_(ss.getId());
+}
+
+/** [편집기에서 실행] 새 스프레드시트를 만들어 연결하고 필요한 시트를 모두 만듭니다. 결과는 실행 로그에 나옵니다. */
+function setupNewSpreadsheet() {
+  const r = createAndConnectSpreadsheet_('');
+  Logger.log(r.message + '\n\n스프레드시트 주소: ' + r.url);
+  return r;
+}
+
+/** [편집기에서 실행] 지금 연결된 스프레드시트를 로그로 확인합니다. */
+function showConnectedSpreadsheet() {
+  const s = adminStatus_();
+  Logger.log(JSON.stringify(s, null, 2));
+  return s;
+}
+
+function adminStatus_() {
+  const status = { connected: false, webAppUrl: webAppUrl_(), codeVersion: CODE_VERSION };
+  try {
+    const ss = homeSpreadsheet_();
+    status.connected = true;
+    status.spreadsheetId = ss.getId();
+    status.name = ss.getName();
+    status.url = ss.getUrl();
+  } catch (e) { status.error = errorMessage_(e); }
+  try {
+    status.timetableTrigger = hasTimetableTrigger_();
+    status.lastSync = PropertiesService.getScriptProperties().getProperty('TIMETABLE_LAST_SYNC') || '';
+    status.editTrigger = ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === SHEET_EDIT_TRIGGER_HANDLER; });
+  } catch (e) {}
+  return status;
+}
+
+// 예전 스프레드시트 메뉴(onOpen)에 있던 기능을 웹에서 실행합니다.
+function runAdminTool_(tool, args) {
+  args = args || {};
+  const needsSheet = ['status', 'create', 'connect'].indexOf(tool) < 0;
+  if (needsSheet && !hasHomeSpreadsheet_()) throw new Error('먼저 스프레드시트를 연결하세요.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30 * 1000)) throw new Error('다른 관리 작업이 진행 중입니다. 잠시 후 다시 시도하세요.');
+  try {
+    switch (tool) {
+      case 'status': return Object.assign({ success: true }, adminStatus_());
+      case 'create': return createAndConnectSpreadsheet_(args.name);
+      case 'connect': return connectSpreadsheet_(args.url);
+      case 'setup': return { success: true, message: setupAll({ silent: true }) };
+      case 'editTrigger': installSheetEditTrigger_(homeSpreadsheetId_()); return { success: true, message: '시트 수정 감지(캐시 비우기·학사일정 자동 정렬)를 켰습니다.' };
+      case 'ttSync': { const r = syncTimetableCache(); return { success: true, message: '시간표 캐시를 갱신했습니다. (' + (r.rows || 0) + '줄)' }; }
+      case 'ttOn': { const r = createTimetableTrigger(); return { success: true, message: '30분 자동 업데이트를 켰고 시간표를 갱신했습니다. (' + (r.rows || 0) + '줄)' }; }
+      case 'ttOff': return { success: true, message: removeTimetableTriggers_() + '개의 자동 업데이트를 껐습니다.' };
+      case 'dutyCreate': createWeeklyDutyRotationSheet(); return { success: true, message: "'" + WEEKLY_DUTY_ROTATION_SHEET_NAME + "' 시트를 준비했습니다." };
+      case 'dutyUpdate': { const r = updateWeeklyDutyRotationStatus(); return { success: true, message: r.monday + ' 주간은 ' + r.group + '조 담당입니다.' }; }
+      case 'permSync': setupTeacherPermissionColumns(); return { success: true, message: '교사 권한 관리 시트를 계정과 동기화했습니다.' };
+      case 'rosterRebuild': { const r = rebuildAllRosterSheet_(); return { success: true, message: '전체 명렬표를 다시 만들었습니다. (' + r.rows + '명)' }; }
+      case 'hidePrivate': hidePrivateRecordSheets(); return { success: true, message: '수업 진도·학생 활동 기록 시트를 숨기고 보호했습니다.' };
+      default: throw new Error('지원하지 않는 관리 작업입니다.');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 관리자 설정 화면(google.script.run)에서 호출합니다. 스크립트 소유자는 로그인 없이, 그 밖에는 마스터 계정이 필요합니다.
+function setupPageCall(tool, args, cred) {
+  if (!isScriptOwner_()) {
+    if (!hasHomeSpreadsheet_()) throw new Error('처음 연결은 앱스크립트 소유자 계정으로 이 화면을 열어야 합니다.');
+    const account = accountWithPermissions_(cred && cred.loginId, cred && cred.password);
+    if (!account.isMaster) throw new Error('마스터 계정만 사용할 수 있습니다.');
+  }
+  return runAdminTool_(tool, args);
+}
+
+function setupPageInfo() {
+  return { owner: isScriptOwner_(), status: adminStatus_() };
+}
+
+// 웹 화면(마스터): { action:'adminTool', loginId, password, tool, args }
+function adminToolWeb_(request) {
+  const account = accountWithPermissions_(request.loginId, request.password);
+  if (!account.isMaster) throw new Error('마스터 계정만 사용할 수 있습니다.');
+  return json_(runAdminTool_(String(request.tool || ''), request.args || {}));
+}
+
+function setupPage_() {
+  const html =
+    '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리자 설정</title><style>' +
+    'body{margin:0;background:#f5f7f6;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#1f2937}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:#6b7280;font-size:13px;margin:0 0 18px}' +
+    '.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:18px 20px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
+    'input{flex:1;min-width:220px;border:1px solid #d1d5db;border-radius:8px;padding:9px 10px;font-size:13px}button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;background:#e5e7eb;color:#111827}button.p{background:#2563eb;color:#fff}button:disabled{opacity:.5}' +
+    '.kv{font-size:13px;line-height:1.8}.kv b{display:inline-block;width:120px;color:#374151}.kv a{color:#2563eb;word-break:break-all}.hint{font-size:12px;color:#6b7280;line-height:1.6;margin:8px 0 0}#out{white-space:pre-wrap;font-size:13px;line-height:1.6;display:none}#out.err{color:#b91c1c}#login{display:none}' +
+    '</style></head><body><main><h1>⚙️ 관리자 설정</h1><p class="sub">스프레드시트 연결과 예전 스프레드시트 메뉴 기능을 여기서 실행합니다.</p>' +
+    '<div class="card" id="login"><h2>마스터 로그인</h2><div class="row"><input id="lid" placeholder="아이디"><input id="lpw" type="password" placeholder="비밀번호"></div><p class="hint">앱스크립트 소유자 계정으로 열면 로그인이 필요 없습니다.</p></div>' +
+    '<div class="card"><h2>현재 연결</h2><div class="kv" id="st">불러오는 중...</div></div>' +
+    '<div class="card"><h2>스프레드시트 연결</h2>' +
+    '<div class="row"><input id="nm" placeholder="새 스프레드시트 이름 (예: 교무 도우미 2027)"><button class="p" data-t="create">새로 만들어 연결</button></div>' +
+    '<div class="row" style="margin-top:8px"><input id="url" placeholder="기존 스프레드시트 주소 붙여넣기"><button data-t="connect">이 시트 연결</button></div>' +
+    '<p class="hint">연결하면 필요한 시트를 자동으로 만들고, 새 시트에 교사 계정이 없으면 지금 시트의 계정(교사 아이디 비번·권한)을 복사합니다. 웹 주소(/exec)는 바뀌지 않습니다.</p></div>' +
+    '<div class="card"><h2>관리 도구</h2><div class="row">' +
+    '<button data-t="setup">🧰 필요한 시트 모두 만들기</button><button data-t="ttSync">🔄 시간표 캐시 지금 업데이트</button><button data-t="ttOn">⏱️ 30분 자동 업데이트 켜기</button><button data-t="ttOff">⏹️ 자동 업데이트 끄기</button>' +
+    '<button data-t="dutyCreate">▦ 조별 당번표 만들기</button><button data-t="dutyUpdate">↻ 이번 주 조 업데이트</button><button data-t="permSync">🔑 교사 권한 시트 동기화</button><button data-t="rosterRebuild">📋 전체 명렬표 다시 만들기</button><button data-t="editTrigger">✏️ 시트 수정 감지 다시 켜기</button><button data-t="hidePrivate">🔒 개인 기록 시트 숨기기</button>' +
+    '</div><p class="hint">학생 명렬 엑셀·교직원 명렬 한글 업로드는 웹 화면 [명렬 보기]의 마스터 버튼을 쓰세요.</p></div>' +
+    '<div class="card" id="out"></div></main><script>' +
+    'var owner=false;function $(i){return document.getElementById(i);}function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c];});}' +
+    'function out(t,e){var o=$("out");o.style.display="block";o.textContent=t;o.className="card"+(e?" err":"");o.scrollIntoView({behavior:"smooth"});}' +
+    'function showStatus(s){$("st").innerHTML=s.connected?"<b>스프레드시트</b><a target=_blank href=\\""+esc(s.url)+"\\">"+esc(s.name)+"</a><br><b>웹앱 주소</b>"+esc(s.webAppUrl||"-")+"<br><b>시간표 자동 갱신</b>"+(s.timetableTrigger?"켜짐":"꺼짐")+(s.lastSync?" (마지막 "+esc(s.lastSync)+")":"")+"<br><b>시트 수정 감지</b>"+(s.editTrigger?"켜짐":"꺼짐")+"<br><b>코드 버전</b>"+esc(s.codeVersion):"<b>스프레드시트</b>아직 연결되지 않았습니다. 아래에서 새로 만들거나 연결하세요.";}' +
+    'function cred(){return{loginId:$("lid").value.trim(),password:$("lpw").value};}' +
+    'function run(t){var args={};if(t==="create")args.name=$("nm").value;if(t==="connect"){args.url=$("url").value.trim();if(!args.url){out("스프레드시트 주소를 넣어 주세요.",true);return;}}' +
+    'if((t==="create"||t==="connect")&&!confirm("연결할 스프레드시트를 바꿉니다. 웹 화면의 모든 자료가 새 스프레드시트 기준으로 바뀝니다. 계속할까요?"))return;' +
+    'var bs=document.querySelectorAll("button");bs.forEach(function(b){b.disabled=true;});out("실행 중입니다... (시간표를 받아 오면 1분 가까이 걸릴 수 있어요)");' +
+    'google.script.run.withSuccessHandler(function(r){bs.forEach(function(b){b.disabled=false;});out((r&&r.message)||"완료했습니다."+(r&&r.url?"\\n"+r.url:""));refresh();}).withFailureHandler(function(e){bs.forEach(function(b){b.disabled=false;});out("실패: "+((e&&e.message)||e),true);}).setupPageCall(t,args,owner?null:cred());}' +
+    'function refresh(){google.script.run.withSuccessHandler(function(i){owner=i.owner;$("login").style.display=owner?"none":"block";showStatus(i.status);}).withFailureHandler(function(e){$("st").textContent="상태를 불러오지 못했습니다: "+((e&&e.message)||e);}).setupPageInfo();}' +
+    'document.querySelectorAll("button[data-t]").forEach(function(b){b.addEventListener("click",function(){run(b.getAttribute("data-t"));});});refresh();' +
+    '</script></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('관리자 설정').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** 설치형 '수정 시' 트리거(독립형)와 단순 onEdit(스프레드시트에 묶인 경우)가 함께 씁니다. */
+function handleSheetEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    const sheet = e.range.getSheet();
+    invalidateSheetCache_([sheet.getName()]);
+    if (normalizeHeader_(sheet.getName()) === normalizeHeader_(SITE_CONFIG_SHEET_NAME)) invalidateSiteConfigCache_();
+    if (normalizeHeader_(sheet.getName()) !== normalizeHeader_(CALENDAR_SHEET_NAME)) return;
+    if (e.range.getRow() < 2) return;
+    sortCalendarSheetByDate_(sheet);
+  } catch (error) {}
+}
+
 /* ---------------- 처음 설정: 새 스프레드시트에 필요한 시트를 한 번에 만듭니다 ---------------- */
 // 앱스크립트 편집기에서 'setupAll'을 선택하고 ▶ 실행하거나, 스프레드시트 메뉴 [⚙️ 처음 설정 → 필요한 시트 모두 만들기]를 누르세요.
 // 이미 있는 시트와 내용은 건드리지 않고, 없는 시트만 제목 줄과 함께 새로 만듭니다. 여러 번 실행해도 안전합니다.
-function setupAll() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet() || openSpreadsheet_(homeSpreadsheetId_());
-  homeSpreadsheetId_();
+function setupAll(opts) {
+  opts = opts || {};
+  const ss = homeSpreadsheet_();
   invalidateSiteConfigCache_();
   const made = [];
   function ensure(name, header) {
@@ -2420,7 +2647,7 @@ function setupAll() {
     const tt = createTimetableTrigger();
     ttNote = '\n\n시간표 캐시를 받아 왔고 30분 자동 업데이트를 켰습니다.' + (tt && tt.rows ? ' (' + tt.rows + '줄)' : '');
   } catch (e) {
-    ttNote = '\n\n시간표를 받아 오지 못했습니다: ' + errorMessage_(e) + "\n나중에 메뉴 [🗓️ 시간표 관리 → 시간표 캐시 지금 업데이트]를 실행하세요.";
+    ttNote = '\n\n시간표를 받아 오지 못했습니다: ' + errorMessage_(e) + "\n나중에 관리자 설정(웹앱 주소?page=setup)의 [시간표 캐시 지금 업데이트]를 누르세요.";
   }
   // 기본으로 있던 빈 '시트1'은 정리합니다.
   ['시트1', 'Sheet1'].forEach(function(n) { const sh = ss.getSheetByName(n); if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
@@ -2428,8 +2655,8 @@ function setupAll() {
   invalidateSiteConfigCache_();
   const msg = (made.length ? '새로 만든 시트: ' + made.join(', ') : '필요한 시트가 이미 모두 있습니다.') + ttNote +
     (masterPw ? '\n\n마스터 계정을 만들었습니다.\n아이디: 마스터\n임시 비밀번호: ' + masterPw + "\n'교사 아이디 비번' 시트에서 비밀번호를 꼭 바꿔 주세요." : '') +
-    "\n\n다음 단계: [배포 → 새 배포 → 웹 앱] (실행 사용자: 나, 액세스: 모든 사용자)로 배포한 뒤, 나온 /exec 주소를 '사이트 설정' 시트의 앱스크립트 주소 칸과 dashboard-config.js에 넣어 주세요.";
+    '';
   Logger.log(msg);
-  try { SpreadsheetApp.getUi().alert('처음 설정 완료', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) {}
+  if (!opts.silent) uiAlert_('처음 설정 완료', msg);
   return msg;
 }

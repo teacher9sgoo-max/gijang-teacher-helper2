@@ -1113,6 +1113,13 @@ section.tab .result-card{padding:22px; min-height:560px;}
 .seat-board,.group-board{background:transparent!important; padding:6px 0!important;}
 .podium{font-family:inherit!important; font-size:14px!important; text-align:center; background:var(--rail)!important; color:#fff!important; border:0!important; border-radius:10px!important; letter-spacing:.4em; font-weight:800; width:260px; margin:0 auto 22px!important; padding:12px!important;}
 html[data-cute] .podium{color:var(--rail-ink)!important;}
+/* v14: 교탁용(교사 시점) 화면 – 교탁이 아래, 자리 배치 180도 회전 */
+.seat-view-teacher .seat-board{display:flex; flex-direction:column-reverse;}
+.seat-view-teacher .podium{margin:22px auto 0!important;}
+.seat-view-teacher .seat-grid{flex-direction:column-reverse;}
+.seat-view-teacher .seat-row{flex-direction:row-reverse;}
+.seat-view-teacher .seat-row.is-paired .seat.pair-end{margin-right:0; margin-left:18px;}
+.seat-view-caption{font-size:12px; color:var(--text-faint); text-align:center; margin-top:10px;}
 .seat-grid{gap:12px;}
 .seat-row{gap:12px;}
 .seat{border-radius:12px!important; min-width:96px; min-height:76px;}
@@ -1562,6 +1569,14 @@ html[data-cute] .v11-mascot{display:inline-block; margin-left:8px; animation:v11
         <div class="field" style="display:flex; gap:8px;">
           <button class="btn primary" id="seat-shuffle-btn" style="flex:1">② 나머지 무작위 배치</button>
           <button class="btn" id="seat-reset-btn">초기화</button>
+        </div>
+        <div class="field">
+          <label>보기·출력 버전</label>
+          <div class="chip-row" id="seat-view-chips">
+            <button type="button" class="chip active" data-view="student">책상용 (교탁 위)</button>
+            <button type="button" class="chip" data-view="teacher">교탁용 (교탁 아래)</button>
+            <button type="button" class="chip" data-view="both">둘 다 출력</button>
+          </div>
         </div>
         <div class="field" style="display:flex; gap:8px;">
           <button class="btn dark" id="seat-print-btn" style="flex:1">🖨 인쇄 / PDF</button>
@@ -6318,7 +6333,8 @@ async function shareGijangApp(){
         if(!data.success)throw new Error((data.error||'저장에 실패했습니다.')+' ('+endpoint+')');
         setSiteConfig_(data.config||cfg);
         status.className='settings-message ok';
-        const okMessage=(onlyId?'선택한 사이트 주소가 저장되었습니다. 새 주소를 앱 연결에 적용했습니다.':'사이트 설정이 저장되었습니다. 이후 새로고침부터 적용됩니다.')+(i>0?' (이전 주소로 저장됨)':'');
+        const okMessage=(data.notice?data.notice:(onlyId?'선택한 사이트 주소가 저장되었습니다. 새 주소를 앱 연결에 적용했습니다.':'사이트 설정이 저장되었습니다. 이후 새로고침부터 적용됩니다.'))+(i>0?' (이전 주소로 저장됨)':'');
+        if(data.notice&&typeof loadAll==='function')setTimeout(loadAll,300);
         status.textContent=okMessage;
         setTimeout(function(){alert('완료되었습니다.\n'+okMessage);},50);
         if(!onlyId)renderSiteSettings_();
@@ -6937,24 +6953,34 @@ async function shareGijangApp(){
 
   /* ================= 자리표 ================= */
   function seatTitle(){var cls=($('seat-class-select')||{}).value||'';var g=typeof seatGrade!=='undefined'&&seatGrade?seatGrade:'';return (g?g+'학년 ':'')+(cls?(/^\d+$/.test(cls)?cls+'반':cls)+' ':'')+'자리배치표';}
-  function seatModel(){
+  function seatModel(view){
     if(typeof seatState==='undefined'||!seatState||!seatState.length)return null;
     var cols=seatCols||6,rows=Math.ceil(seatState.length/cols),grid=[];
     for(var r=0;r<rows;r++){var line=[];for(var c=0;c<cols;c++){var cell=seatState[r*cols+c]||{status:'disabled'};
       line.push(cell.status==='assigned'&&cell.student?{t:'s',name:cell.student.name,no:typeof stuNo==='function'?stuNo(cell.student):cell.student.no}:{t:cell.status==='disabled'?'x':'e'});}grid.push(line);}
     var gaps=[];for(var k=0;k<cols-1;k++)gaps.push(seatPaired?(k%2===1):true);
-    return {rows:rows,cols:cols,grid:grid,gaps:gaps,paired:!!seatPaired};
+    if(view==='teacher'){grid=grid.reverse().map(function(line){return line.reverse();});gaps=gaps.reverse();}
+    return {rows:rows,cols:cols,grid:grid,gaps:gaps,paired:!!seatPaired,view:view==='teacher'?'teacher':'student'};
   }
-  function seatPrintHtml(m,title){
+  function viewLabel(m){return m.view==='teacher'?'교탁용':'책상용';}
+  function seatPrintHtml(ms,title){
+    if(!Array.isArray(ms))ms=[ms];var m=ms[0];
     var colTpl=[];for(var c=0;c<m.cols;c++){colTpl.push('1fr');if(c<m.cols-1&&m.paired&&m.gaps[c])colTpl.push('9mm');}
     var avH=118, h=Math.min(26,Math.max(14,Math.floor((avH-(m.rows-1)*4)/m.rows)));
     var nameSz=Math.min(20,Math.max(11,h*0.62));
-    var cells='';
-    m.grid.forEach(function(line){line.forEach(function(s,c){
-      if(s.t==='s')cells+='<div class="st"><b>'+esc(s.name)+'</b><i>'+esc(s.no)+'</i></div>';
-      else if(s.t==='e')cells+='<div class="st"></div>';
-      else cells+='<div class="st none"></div>';
-      if(c<m.cols-1&&m.paired&&m.gaps[c])cells+='<div class="aisle"></div>';});});
+    function page(pm){
+      var cells='';
+      pm.grid.forEach(function(line){line.forEach(function(s,c){
+        if(s.t==='s')cells+='<div class="st"><b>'+esc(s.name)+'</b><i>'+esc(s.no)+'</i></div>';
+        else if(s.t==='e')cells+='<div class="st"></div>';
+        else cells+='<div class="st none"></div>';
+        if(c<pm.cols-1&&pm.paired&&pm.gaps[c])cells+='<div class="aisle"></div>';});});
+      var t=pm.view==='teacher';
+      var front=t?'<div class="front"><div class="desk">교탁</div><div class="board">칠판</div></div>':'<div class="front"><div class="board">칠판</div><div class="desk">교탁</div></div>';
+      return '<div class="page"><div class="hd"><h1>'+esc(title)+' <small>('+viewLabel(pm)+')</small></h1><span>'+today()+'</span></div>'+
+        (t?'':front)+'<div class="seats">'+cells+'</div>'+(t?'<div class="sp"></div>'+front:'')+
+        '<div class="foot">'+(t?'교사(교탁) 기준: 교탁이 아래입니다.':'학생(책상) 기준: 칠판·교탁이 위입니다.')+'</div></div>';
+    }
     return '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+
       '@page{size:A4 landscape;margin:10mm 12mm;}*{box-sizing:border-box;}body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;color:#111;}'+
       '.hd{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:2.5mm;margin-bottom:5mm;}.hd h1{margin:0;font-size:22pt;letter-spacing:1px;}.hd span{font-size:10pt;color:#444;}'+
@@ -6964,12 +6990,14 @@ async function shareGijangApp(){
       '.seats{display:grid;grid-template-columns:'+colTpl.join(' ')+';column-gap:'+(m.paired?'0':'3.5mm')+';row-gap:4mm;}'+
       '.st{height:'+h+'mm;border:1.6px solid #222;border-radius:1.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1mm;'+(m.paired?'margin:0 .6mm;':'')+'}'+
       '.st b{font-size:'+nameSz.toFixed(1)+'pt;letter-spacing:1px;}.st i{font-style:normal;font-size:8.5pt;color:#555;}.st.none{border:1px dashed #bbb;}'+
-      '.foot{margin-top:5mm;font-size:9pt;color:#666;text-align:right;}'+
-      '</style></head><body><div class="hd"><h1>'+esc(title)+'</h1><span>'+today()+'</span></div>'+
-      '<div class="front"><div class="board">칠판</div><div class="desk">교탁</div></div><div class="seats">'+cells+'</div>'+
-      '<div class="foot">학생 기준 앞쪽(칠판·교탁)이 위입니다.</div></body></html>';
+      '.foot{margin-top:5mm;font-size:9pt;color:#666;text-align:right;}.hd h1 small{font-size:13pt;font-weight:600;color:#444;}.sp{height:6mm;}.page+.page{break-before:page;page-break-before:always;}'+
+      '</style></head><body>'+ms.map(page).join('')+'</body></html>';
   }
-  function seatDocx(m,title){
+  function seatDocx(ms,title){
+    if(!Array.isArray(ms))ms=[ms];
+    return docxPackage(ms.map(function(m){return seatDocxBody(m,title);}).join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>'),true);
+  }
+  function seatDocxBody(m,title){
     var avail=16838-1440, gapW=m.paired?520:230, nGap=m.gaps.filter(Boolean).length;
     var spacing=0;
     var seatW=Math.floor((avail-gapW*nGap)/m.cols); if(seatW>2600)seatW=2600;
@@ -6988,13 +7016,14 @@ async function shareGijangApp(){
       rowsXml+=TR(rowH,cells,true);
       if(ri<m.rows-1){var sp='';widths.forEach(function(w){sp+=TC(w,'<w:p/>',{border:false});});rowsXml+=TR(170,sp,true);}
     });
-    var head=TBL([avail],TR(560,TC(avail,'<w:p><w:pPr><w:jc w:val="left"/><w:tabs><w:tab w:val="right" w:pos="'+(avail-100)+'"/></w:tabs></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="40"/></w:rPr><w:t xml:space="preserve">'+xe(title)+'</w:t></w:r><w:r><w:rPr><w:sz w:val="18"/><w:color w:val="444444"/></w:rPr><w:tab/><w:t>'+xe(today())+'</w:t></w:r></w:p>',{border:false}),false));
+    var head=TBL([avail],TR(560,TC(avail,'<w:p><w:pPr><w:jc w:val="left"/><w:tabs><w:tab w:val="right" w:pos="'+(avail-100)+'"/></w:tabs></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="40"/></w:rPr><w:t xml:space="preserve">'+xe(title)+'</w:t></w:r><w:r><w:rPr><w:sz w:val="26"/><w:color w:val="444444"/></w:rPr><w:t xml:space="preserve"> ('+viewLabel(m)+')</w:t></w:r><w:r><w:rPr><w:sz w:val="18"/><w:color w:val="444444"/></w:rPr><w:tab/><w:t>'+xe(today())+'</w:t></w:r></w:p>',{border:false}),false));
     var line='<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="111111"/></w:pBdr><w:spacing w:after="160"/></w:pPr></w:p>';
     var board=TBL([Math.floor(avail*0.6)],TR(380,TC(Math.floor(avail*0.6),P('칠        판',{sz:18,color:'333333'}),{bsz:8,bcolor:'555555',fill:'F1F1F1'}),true));
     var desk=TBL([2100],TR(620,TC(2100,P('교   탁',{b:true,sz:28}),{bsz:18,bcolor:'111111'}),true));
     var gapP='<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="10"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r></w:p>';
-    var body=head+line+board+gapP+desk+gapP+gapP+TBL(widths,rowsXml,{spacing:spacing})+gapP+P('학생 기준 앞쪽(칠판·교탁)이 위입니다.',{sz:16,color:'777777',jc:'right'});
-    return docxPackage(body,true);
+    var seats=TBL(widths,rowsXml,{spacing:spacing});
+    if(m.view==='teacher')return head+line+seats+gapP+gapP+desk+gapP+board+gapP+P('교사(교탁) 기준: 교탁이 아래입니다.',{sz:16,color:'777777',jc:'right'});
+    return head+line+board+gapP+desk+gapP+gapP+seats+gapP+P('학생(책상) 기준: 칠판·교탁이 위입니다.',{sz:16,color:'777777',jc:'right'});
   }
 
   /* ================= 시간표 ================= */
@@ -7048,7 +7077,24 @@ async function shareGijangApp(){
     w.document.open();w.document.write(html);w.document.close();
     w.addEventListener('load',function(){setTimeout(function(){w.print();},250);});
   }
-  window.v6Print={seatModel:seatModel,seatPrintHtml:seatPrintHtml,seatDocx:seatDocx,ttModel:ttModel,ttPrintHtml:ttPrintHtml,ttDocx:ttDocx,seatTitle:seatTitle,ttTitle:ttTitle};
+  /* ---------- v14: 책상용/교탁용 선택 ---------- */
+  function seatView(){var a=document.querySelector('#seat-view-chips .chip.active');return a?a.getAttribute('data-view'):'student';}
+  function applySeatView(){
+    var v=seatView(),el=$('seat-results');if(!el)return;
+    el.classList.toggle('seat-view-teacher',v==='teacher');
+    var board=el.querySelector('.seat-board');if(!board)return;
+    var cap=el.querySelector('.seat-view-caption');
+    if(!cap){cap=document.createElement('div');cap.className='seat-view-caption';board.parentNode.insertBefore(cap,board.nextSibling);}
+    cap.textContent=v==='teacher'?'교탁용: 교사 자리(교탁)에서 본 배치입니다.':v==='both'?'책상용 화면입니다. 인쇄·Word는 책상용과 교탁용 2쪽으로 나옵니다.':'책상용: 학생 자리에서 본 배치입니다.';
+  }
+  (function(){
+    var row=$('seat-view-chips');if(!row)return;
+    try{var saved=localStorage.getItem('seatViewMode');if(saved){var hit=row.querySelector('[data-view="'+saved+'"]');if(hit){row.querySelectorAll('.chip').forEach(function(c){c.classList.remove('active');});hit.classList.add('active');}}}catch(e){}
+    row.addEventListener('click',function(e){var c=e.target.closest('.chip');if(!c)return;row.querySelectorAll('.chip').forEach(function(x){x.classList.remove('active');});c.classList.add('active');try{localStorage.setItem('seatViewMode',c.getAttribute('data-view'));}catch(err){}applySeatView();});
+    var res=$('seat-results');if(res&&window.MutationObserver)new MutationObserver(function(){if(res.querySelector('.seat-board')&&!res.querySelector('.seat-view-caption'))applySeatView();}).observe(res,{childList:true});
+    applySeatView();
+  })();
+  window.v6Print={seatView:seatView,seatModel:seatModel,seatPrintHtml:seatPrintHtml,seatDocx:seatDocx,ttModel:ttModel,ttPrintHtml:ttPrintHtml,ttDocx:ttDocx,seatTitle:seatTitle,ttTitle:ttTitle};
 
   /* ---------- 버튼 연결(기존 버튼 동작을 새 출력으로 바꿉니다) ---------- */
   document.addEventListener('click',function(e){
@@ -7056,8 +7102,10 @@ async function shareGijangApp(){
     e.stopPropagation();e.preventDefault();
     if(t.id.indexOf('seat')===0){
       var m=seatModel();if(!m){alert('먼저 자리 틀을 만들어주세요.');return;}
-      var title=seatTitle();
-      if(t.id==='seat-print-btn')openPrint(seatPrintHtml(m,title));else saveBlob(seatDocx(m,title),fileName(title)+'.docx');
+      var title=seatTitle(),v=seatView();
+      var ms=v==='both'?[seatModel('student'),seatModel('teacher')]:[seatModel(v)];
+      var suffix=v==='both'?'_책상용_교탁용':v==='teacher'?'_교탁용':'_책상용';
+      if(t.id==='seat-print-btn')openPrint(seatPrintHtml(ms,title));else saveBlob(seatDocx(ms,title),fileName(title)+suffix+'.docx');
     }else{
       var tm=ttModel();if(!tm){alert('먼저 시간표를 선택해주세요.');return;}
       var tt=ttTitle();
@@ -7610,5 +7658,42 @@ async function shareGijangApp(){
   setInterval(tick,5000);
 })();
 </script>
+<script>
+/* ===== v15: 독립형 웹앱 관리 도구(마스터 전용, 사이트 설정 화면 아래) ===== */
+(function(){
+  'use strict';
+  function $(id){return document.getElementById(id);}
+  function isMaster(){try{return currentRole==='admin';}catch(e){return false;}}
+  function serverUrl(){try{return String(activeWriteApiUrl()||'').trim();}catch(e){try{return String(getTimetableServerUrl()||'').trim();}catch(e2){return '';}}}
+  var TOOLS=[['setup','🧰 필요한 시트 모두 만들기'],['ttSync','🔄 시간표 캐시 지금 업데이트'],['ttOn','⏱️ 30분 자동 업데이트 켜기'],['ttOff','⏹️ 자동 업데이트 끄기'],['dutyCreate','▦ 조별 당번표 만들기'],['dutyUpdate','↻ 이번 주 조 업데이트'],['permSync','🔑 교사 권한 시트 동기화'],['rosterRebuild','📋 전체 명렬표 다시 만들기'],['editTrigger','✏️ 시트 수정 감지 다시 켜기']];
+  function card(){
+    var root=$('site-config-content');if(!root||!isMaster()||$('v15-admin-card'))return;
+    var c=document.createElement('article');c.className='card site-config-card';c.id='v15-admin-card';c.style.cssText='display:block;margin-top:16px';
+    c.innerHTML='<h3 style="margin:0 0 6px;font-size:16px">🧰 관리 도구</h3>'+
+      '<p style="margin:0 0 12px;color:#596a5d;font-size:13px;line-height:1.6">예전 스프레드시트 메뉴 기능입니다. 다른 스프레드시트로 바꾸려면 위 <b>스프레드시트</b> 칸에 새 주소를 넣고 저장하세요. 필요한 시트를 자동으로 만들고 지금 계정을 복사합니다. 새 스프레드시트를 만들어 연결하려면 <a id="v15-setup-link" target="_blank" rel="noopener">관리자 설정 화면</a>을 여세요.</p>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+TOOLS.map(function(t){return '<button type="button" class="btn" data-v15-tool="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div>'+
+      '<div id="v15-admin-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div>';
+    root.appendChild(c);
+    var link=$('v15-setup-link');var u=serverUrl();if(u)link.href=u+(u.indexOf('?')>=0?'&':'?')+'page=setup';
+    c.querySelectorAll('[data-v15-tool]').forEach(function(b){b.addEventListener('click',function(){run(b.getAttribute('data-v15-tool'),b);});});
+  }
+  function run(tool,btn){
+    var st=$('v15-admin-status'),all=document.querySelectorAll('[data-v15-tool]');
+    all.forEach(function(b){b.disabled=true;});st.className='settings-message';st.textContent=btn.textContent+' 실행 중입니다...';
+    fetch(serverUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminTool',tool:tool,loginId:currentAccountId,password:currentLoginPassword})})
+      .then(function(r){return r.json();}).then(function(d){
+        if(!d||!d.success)throw new Error(d&&d.error||'실패했습니다. 최신 code.js로 배포했는지 확인하세요.');
+        st.className='settings-message ok';st.textContent=d.message||'완료했습니다.';
+      }).catch(function(e){st.className='settings-message err';st.textContent=(e&&e.message)||String(e);})
+      .then(function(){all.forEach(function(b){b.disabled=false;});});
+  }
+  function tick(){try{card();}catch(e){}}
+  var mo=null;
+  function watch(){var root=$('site-config-content');if(root&&!mo&&window.MutationObserver){mo=new MutationObserver(tick);mo.observe(root,{childList:true});}tick();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch);else watch();
+  setInterval(watch,3000);
+})();
+</script>
+
 
 
