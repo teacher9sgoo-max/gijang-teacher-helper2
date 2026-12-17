@@ -676,7 +676,7 @@ function validateText_(value, label, required) {
 function validatePassword_(value, required) {
   const password = String(value || '');
   if (required && !password) throw new Error('비밀번호를 입력하세요.');
-  if (password && password.length < 8) throw new Error('비밀번호는 8자 이상이어야 합니다.');
+  if (password && password.length < 4) throw new Error('비밀번호는 4자 이상이어야 합니다.');
   if (password.length > 128) throw new Error('비밀번호는 128자 이하여야 합니다.');
   return password;
 }
@@ -805,13 +805,16 @@ function resolveComciganRouting_(force) {
       try { src = r2.getContentText('EUC-KR'); } catch (e) { src = r2.getContentText('UTF-8'); }
       const origin = comciganOrigin_(frameUrl) || comciganOrigin_(entry);
       const raIdx = src.indexOf('school_ra');
-      const ra = raIdx >= 0 ? src.substr(raIdx, 160).replace(/\s/g, '').match(/url:'(\.?\/[^']*)'/) : null;
-      const sdIdx = src.indexOf("sc_data('");
-      const sd = sdIdx >= 0 ? src.substr(sdIdx, 80).replace(/\s/g, '').match(/\(([^)]*)\)/) : null;
-      steps.push({ step: '식별코드', school_ra: !!ra, sc_data: !!sd });
+      // 작은따옴표·큰따옴표 모두 허용
+      const ra = raIdx >= 0 ? src.substr(raIdx, 200).replace(/\s/g, '').match(/url:['\"](\.?\/[^'\"]*)['\"]/) : null;
+      const sdIdx = src.indexOf('sc_data(');
+      const sd = sdIdx >= 0 ? src.substr(sdIdx, 100).replace(/\s/g, '').match(/\(([^)]*)\)/) : null;
+      // 진단용으로 소스에서 단서가 될 줄들만 추립니다(개인정보 없음: 함수/주소 선언부).
+      const hintLines = (src.match(/.{0,40}(school_ra|sc_data|기준일|자료\d{3}|\.6279|st_ra|sc_sta)[^\n]{0,60}/g) || []).slice(0, 8);
+      steps.push({ step: '식별코드', school_ra: !!ra, sc_data: !!sd, 소스단서: hintLines, 소스앞부분: src.slice(0, 300).replace(/\s+/g, ' ') });
       if (!ra || !sd) { lastErr = '화면 소스에서 school_ra/sc_data를 찾지 못했습니다. (컴시간 구조가 또 바뀌었을 수 있습니다)'; continue; }
       const searchRoute = ra[1].replace(/^\./, '');
-      const scData = sd[1].replace(/'/g, '').split(',').map(function(x) { return x.trim(); });
+      const scData = sd[1].replace(/['\"]/g, '').split(',').map(function(x) { return x.trim(); });
       const route = { baseUrl: origin, searchRoute: searchRoute, ttRoute: searchRoute.split('?')[0], sc0: scData[0] || '', sc2: scData.length > 2 ? scData[2] : '', steps: steps };
       if (!route.baseUrl || !route.ttRoute || !route.sc0) { lastErr = '라우팅 값이 비었습니다: ' + JSON.stringify(route); continue; }
       try { cache.put(COMCIGAN_ROUTE_CACHE_KEY, JSON.stringify(route), 1800); } catch (e) {}
@@ -1720,7 +1723,7 @@ function updateTeacherPermissions_(request) {
 function changeTeacherPassword_(request) {
   const account = accountWithPermissions_(request.loginId, request.currentPassword);
   const nextPassword = String(request.newPassword || '');
-  if (nextPassword.length < 8) throw new Error('새 비밀번호는 8자 이상으로 입력하세요.');
+  if (nextPassword.length < 4) throw new Error('새 비밀번호는 4자 이상으로 입력하세요.');
   setPasswordCell_(account.sheet.getRange(account.rowNumber, account.passwordIndex + 1), nextPassword);
   invalidateSheetCache_([ROSTER_SHEET_NAME]);
   return json_({ success: true });

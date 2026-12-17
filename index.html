@@ -2014,7 +2014,7 @@ html[data-cute] .v11-mascot{display:inline-block; margin-left:8px; animation:v11
   <section class="tab" id="tab-members">
     <div class="section-title"><div><h2>회원 명부 관리</h2><p>구글 시트 ‘교사 아이디 비번’ 탭의 계정이 로그인에 사용됩니다.</p></div></div>
     <div class="member-notice"><b>안내:</b> 회원 명부는 구글 스프레드시트의 ‘교사 아이디 비번’ 시트에서 자동으로 읽습니다. 로그인 창에서 ‘이 기기에서 자동 로그인 유지’를 선택하면 현재 로그인 정보만 이 브라우저에 기억해 다음 접속 때 자동 로그인합니다.</div>
-    <div class="card" style="padding:18px;margin:0 0 18px"><h3 style="margin:0 0 8px">무료 시간표 서버 연결</h3><p class="progress-note">스프레드시트에서 배포한 웹 주소(`/exec`)를 한 번 저장하면, 교사 시간표 탭에서 로그인 교사의 표를 자동으로 불러옵니다.</p><div class="field"><label for="timetable-server-url">시간표 서버 URL</label><input id="timetable-server-url" type="url" placeholder="https://script.google.com/.../exec"></div><button class="btn primary" id="timetable-server-save">서버 URL 저장</button><div class="quickadd-status" id="timetable-server-status" style="margin-top:8px"></div></div>
+    <div class="card" style="padding:18px;margin:0 0 18px;display:none"><h3 style="margin:0 0 8px">무료 시간표 서버 연결</h3><p class="progress-note">스프레드시트에서 배포한 웹 주소(`/exec`)를 한 번 저장하면, 교사 시간표 탭에서 로그인 교사의 표를 자동으로 불러옵니다.</p><div class="field"><label for="timetable-server-url">시간표 서버 URL</label><input id="timetable-server-url" type="url" placeholder="https://script.google.com/.../exec"></div><button class="btn primary" id="timetable-server-save">서버 URL 저장</button><div class="quickadd-status" id="timetable-server-status" style="margin-top:8px"></div></div>
     <div class="member-grid"><div class="card" style="padding:22px"><h3 style="margin-top:0">회원 추가</h3><form id="member-add-form" class="member-form"><label for="member-add-id">로그인 아이디</label><input id="member-add-id" required maxlength="30" placeholder="예: teacher01"><label for="member-add-name">표시 이름</label><input id="member-add-name" required maxlength="30" placeholder="예: 홍길동"><label for="member-add-password">초기 비밀번호</label><input id="member-add-password" type="password" required minlength="8" maxlength="30" placeholder="8자 이상"><button type="submit" class="btn primary">회원 추가</button></form></div><div class="card" style="padding:22px"><div class="section-title" style="margin:0 0 12px"><div><h3 style="margin:0">등록 회원 명부</h3><p id="member-count-label">0명</p></div></div><div id="member-list"></div></div></div>
   </section>
 
@@ -7706,6 +7706,15 @@ async function shareGijangApp(){
       '<div id="v16-neis-info" style="font-size:13px;color:#374151;margin:0 0 10px">불러오는 중...</div>'+
       '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><input id="v16-neis-school" style="'+inp+'" placeholder="학교 이름 (예: 기장중)"><button type="button" class="btn" data-v16-neis="schoolSearch">학교 검색</button></div>'+
       '<div id="v17-school-results" style="margin:0 0 10px"></div>'+
+      // v23.1: 검색이 안 되거나 컴시간이 막혔을 때, 마스터가 코드를 직접 넣어 저장합니다. (시트에 그대로 저장됨)
+      '<details style="margin:0 0 10px"><summary style="cursor:pointer;font-size:13px;color:#4b5563">🔧 코드 직접 입력 (검색이 안 될 때)</summary>'+
+        '<div style="background:#f6f8f6;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;margin-top:8px">'+
+        '<p style="margin:0 0 8px;font-size:12px;color:#596a5d;line-height:1.6">학교 검색이 안 되면 여기에 코드를 직접 넣고 [직접 저장]을 누르세요. 컴시간 학교코드만 넣어도 되고, 나이스 코드만 넣어도 됩니다. (\'사이트 설정\' 시트에서 직접 고쳐도 됩니다)</p>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"><input id="v23-m-name" style="'+inp+'" placeholder="학교 이름 (예: 기장중학교)"></div>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"><input id="v23-m-comci" inputmode="numeric" style="'+inp+'" placeholder="컴시간 학교코드 (숫자, 예: 75378)"></div>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"><input id="v23-m-office" style="flex:0 0 120px;min-width:100px;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;font-size:13px" placeholder="교육청 C10"><input id="v23-m-neis" inputmode="numeric" style="'+inp+'" placeholder="나이스 학교코드 (7자리)"></div>'+
+        '<button type="button" class="btn primary" data-v16-neis="manualSchoolSave">💾 직접 저장</button>'+
+        '</div></details>'+
       '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><button type="button" class="btn" data-v16-neis="schoolInfoSync">🏫 학교 정보 다시 받기</button></div>'+
       '<div id="v17-school-info" style="display:none;font-size:13px;line-height:1.7;background:#f6f8f6;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;margin:0 0 10px"></div>'+
       '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><input id="v16-neis-key" type="password" autocomplete="off" style="'+inp+'" placeholder="나이스 Open API 인증키"><button type="button" class="btn" data-v16-neis="neisKey">인증키 저장</button></div>'+
@@ -7732,6 +7741,15 @@ async function shareGijangApp(){
       if(t==='schoolSearch'){args.keyword=$('v16-neis-school').value.trim();if(!args.keyword){st.className='settings-message err';st.textContent='학교 이름을 넣어 주세요.';return;}}
       if(t==='ttSource'){args.source=b.getAttribute('data-src');if(!confirm(args.source==='comcigan'?'교사 시간표를 컴시간(실시간)에서 받을까요?':'교사 시간표를 나이스(보조)로 받을까요?'))return;}
       if(t==='comciganDiagnose'){runComciganDiagnose(b);return;}
+      if(t==='manualSchoolSave'){
+        var mc=$('v23-m-comci').value.trim(),mo=$('v23-m-office').value.trim().toUpperCase(),mn=$('v23-m-neis').value.trim(),mnm=$('v23-m-name').value.trim();
+        if(mc&&!/^\d{1,8}$/.test(mc)){st.className='settings-message err';st.textContent='컴시간 학교코드는 숫자만 넣어 주세요.';return;}
+        if(mo&&!/^[A-Za-z]\d{2}$/.test(mo)){st.className='settings-message err';st.textContent='교육청코드는 C10 형식으로 넣어 주세요.';return;}
+        if(mn&&!/^\d{7}$/.test(mn)){st.className='settings-message err';st.textContent='나이스 학교코드는 숫자 7자리입니다.';return;}
+        if(!mc&&!mn){st.className='settings-message err';st.textContent='컴시간 코드나 나이스 학교코드 중 하나는 넣어 주세요.';return;}
+        if(mn&&!mo){st.className='settings-message err';st.textContent='나이스 학교코드를 넣으면 교육청코드(C10 등)도 필요합니다.';return;}
+        args={comciganCode:mc,neisOfficeCode:mo,neisSchoolCode:mn,name:mnm};t='schoolSelect';
+      }
       if(t==='neisKey'){args.key=$('v16-neis-key').value.trim();if(!args.key){st.className='settings-message err';st.textContent='인증키를 넣어 주세요.';return;}}
       call(t,args,b,'v16-neis-status','[data-v16-neis]').then(function(d){
         if(t==='neisKey')$('v16-neis-key').value='';
