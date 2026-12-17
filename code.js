@@ -91,7 +91,7 @@ function homeSpreadsheetId_() {
   HOME_SPREADSHEET_MEMO_ = id;
   return id;
 }
-const CODE_VERSION = '2026-12-11-v15';
+const CODE_VERSION = '2026-12-17-v23';
 const ROSTER_SHEET_NAME = '교사 아이디 비번';
 const TEACHER_PERMISSION_SHEET_NAME = '교사 권한 관리';
 const ROSTER_SECRET_PROPERTY = 'SHEET_WRITE_SECRET';
@@ -204,11 +204,17 @@ const SITE_CONFIG_DEFAULTS = {
   timetableOfficialUrl: 'http://comci.net:4082/th',
   timetableServerUrl: '',
   windowsInstallerUrl: 'https://github.com/teacher9sgoo-max/gijang-teacher-helper/releases/latest',
-  schoolCode: '75378',
+  schoolCode: '', // 각 학교가 [학교·연동]에서 '우리 학교 선택'을 하면 저장됩니다. 비어 있으면 컴시간을 받지 않습니다.
   // 바로가기 사이트 메뉴를 화면 어디에 보여줄지는 개인 설정이 아니라, 마스터가 한 번 정하면
   // 모든 교사에게 똑같이 적용되는 값이어야 하므로 (기기별 localStorage가 아니라) 여기 사이트
   // 설정에 저장합니다. 값: 'top'(상단 배너, 기본) · 'right' · 'left' · 'bottom'
-  quickLinksPosition: 'top'
+  quickLinksPosition: 'top',
+  // 나이스 학사일정 자동 받아오기(v16). 관리 도구에서 학교 이름으로 찾으면 자동으로 채워집니다.
+  neisOfficeCode: '',
+  neisSchoolCode: '',
+  neisSchoolName: '',
+  // 교사 시간표 출처: 'neis'(나이스 반별 시간표 + 배정표로 자동) 또는 'comcigan'(컴시간 공식 화면을 그대로 보여 줌)
+  timetableSource: 'neis'
 };
 const QUICK_LINKS_POSITIONS = ['top', 'right', 'left', 'bottom'];
 
@@ -228,7 +234,11 @@ const SITE_CONFIG_FIELDS = [
   { key: 'timetableServerUrl', label: '시간표 서버 주소(선택 사항)' },
   { key: 'windowsInstallerUrl', label: '설치파일 다운로드 주소' },
   { key: 'schoolCode', label: '학교 코드' },
-  { key: 'quickLinksPosition', label: '바로가기 메뉴 위치(top/right/left/bottom)' }
+  { key: 'quickLinksPosition', label: '바로가기 메뉴 위치(top/right/left/bottom)' },
+  { key: 'neisOfficeCode', label: '나이스 시도교육청코드' },
+  { key: 'neisSchoolCode', label: '나이스 학교코드' },
+  { key: 'neisSchoolName', label: '나이스 학교 이름' },
+  { key: 'timetableSource', label: '교사 시간표 출처(neis/comcigan)' }
 ];
 const SITE_CONFIG_KEYS = SITE_CONFIG_FIELDS.map(function(f) { return f.key; });
 
@@ -381,6 +391,8 @@ function siteConfigUpdate_(request) {
     if (input[key] != null) config[key] = cleanSiteUrl_(input[key]);
   });
   if (input.schoolCode != null) config.schoolCode = String(input.schoolCode).trim();
+  if (input.neisOfficeCode != null) config.neisOfficeCode = String(input.neisOfficeCode).trim().toUpperCase();
+  if (input.neisSchoolCode != null) config.neisSchoolCode = String(input.neisSchoolCode).trim();
   if (input.quickLinksPosition != null) {
     const pos = String(input.quickLinksPosition).trim().toLowerCase();
     if (QUICK_LINKS_POSITIONS.indexOf(pos) < 0) throw new Error('바로가기 메뉴 위치는 top/right/left/bottom 중 하나여야 합니다.');
@@ -399,7 +411,7 @@ function siteConfigUpdate_(request) {
 //    각 교사는 personalRecords로 '본인 기록'만 받습니다.
 //  - MASTER_READ_SHEETS: 마스터만 통째로 읽을 수 있는 자료
 //  - 그 밖의 시트(전체 명렬표·교사 명부·교사 권한 관리 등): 로그인한 교사만 읽을 수 있음
-const PUBLIC_READ_SHEETS = ['학사일정', '담임교사 전달사항', '급식당번', '조별 반복 당번표', '교사 바로가기 링크', '개인 달력 설정', '개인 일정', '시간표 캐시'];
+const PUBLIC_READ_SHEETS = ['시간표 변동', '학교 정보', '학교 코드 목록', '학사일정', '담임교사 전달사항', '급식당번', '조별 반복 당번표', '교사 바로가기 링크', '개인 달력 설정', '개인 일정', '시간표 캐시'];
 const PRIVATE_RECORD_SHEETS = ['학생 활동 기록', '수업 진도'];
 const MASTER_READ_SHEETS = ['사이트 설정'];
 const PRIVATE_RECORD_MESSAGE = '수업 진도·학생 활동 기록은 본인 기록만 볼 수 있습니다.';
@@ -407,6 +419,7 @@ const LOGIN_REQUIRED_MESSAGE = '로그인이 필요한 자료입니다.';
 
 function readSheetRowsRaw_(spreadsheet, name) {
   const sheet = spreadsheet.getSheetByName(name);
+  if (!sheet && name === '시간표 변동') return []; // 아직 변동이 한 번도 없으면 시트가 없을 수 있습니다.
   if (!sheet) throw new Error("'" + name + "' 시트를 찾지 못했습니다.");
   const lastRow = sheet.getLastRow();
   const lastCol = sheet.getLastColumn();
@@ -532,7 +545,7 @@ function doGet(e) {
     const data = { success: true, config: readSiteConfig_() };
     return jsonp_(data, callback);
   }
-  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload', 'staffRosterUpload', 'standalone', 'adminTool'] }, callback);
+  return jsonp_({ success: true, service: '기장중학교 교무 도우미', endpoint: 'doPost', permissionSheet: TEACHER_PERMISSION_SHEET_NAME, codeVersion: CODE_VERSION, features: ['sheetRead', 'sheetReadBatch', 'login', 'siteConfigSheet', 'calendarAutoSort', 'personalSchedule', 'quickLinksSave', 'personalCalendarPrefs', 'drawGamePage', 'sheetAccessPolicy', 'sheetCache', 'loginLimit', 'timetableRead', 'memberSave', 'rosterUpload', 'staffRosterUpload', 'standalone', 'adminTool', 'neisSchedule', 'schoolSearch', 'schoolInfo', 'neisTimetable', 'timetableSource', 'schoolRegistry', 'timetableChangeWrite'] }, callback);
 }
 
 /** 카드 뽑기 게임 화면 (HtmlService). Apps Script 편집기에서 HTML 파일 'draw-game'을 만들고 draw-game.html 내용을 붙여 넣어야 합니다. */
@@ -570,6 +583,7 @@ function doPost(e) {
     if (action === 'rosterUpload') return rosterUploadWeb_(request);
     if (action === 'staffRosterUpload') return staffRosterUploadWeb_(request);
     if (action === 'adminTool') return adminToolWeb_(request);
+    if (action === 'timetableChangeWrite') return timetableChangeWrite_(request);
     requireSecret_(request.secret);
 
     const lock = LockService.getScriptLock();
@@ -732,11 +746,99 @@ function deleteAccount_(request) {
  * 3. createTimetableTrigger()를 한 번 실행하면 30분마다 자동 갱신됩니다.
  */
 
-const TIMETABLE_SPREADSHEET_ID = '1_qIRbv44zWd9yv4yNzTQ0frXTvILl2-iejzPqhF8i2w';
 const TIMETABLE_SHEET_NAME = '시간표 캐시';
-const TIMETABLE_SCHOOL_CODE = '75378';
-const TIMETABLE_API_PREFIX = '73629_';
-const TIMETABLE_API_PATH = 'http://comci.net:4082/36179_T?';
+const TIMETABLE_SCHOOL_CODE = ''; // 더 이상 기본 학교코드를 박지 않습니다(학교마다 선택). 참고용으로만 남김. 실제로는 '사이트 설정'의 '학교 코드'(컴시간 학교코드)를 먼저 씁니다.
+function comciganSchoolCode_() {
+  try {
+    const code = String(readSiteConfig_().schoolCode || '').trim();
+    if (/^\d+$/.test(code)) return code;
+  } catch (e) {}
+  throw new Error('컴시간 학교코드가 없습니다. [사이트 설정 → 학교·연동]에서 우리 학교를 먼저 검색해 선택하세요.');
+}
+// ⚠️ 예전에는 아래 두 값을 고정으로 박아 썼습니다. 컴시간이 서버 번호·접두어를 바꾸면 전부 404가 나므로,
+// 이제는 매번 컴시간학생.kr에서 '지금 주소'를 새로 읽어 옵니다. (resolveComciganRouting_)
+const COMCIGAN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
+// 컴시간학생.kr (한글 도메인의 퓨니코드) 및 알려진 진입점들. 앞에서부터 되는 것을 씁니다.
+const COMCIGAN_ENTRY_CANDIDATES = ['http://xn--289aykm066kdxbwpc.kr', 'http://comci.kr', 'http://comci.net:4082/st', 'http://comci.kr/st'];
+const COMCIGAN_ROUTE_CACHE_KEY = 'comciganRoute:v3';
+
+function comciganOrigin_(u) { const m = String(u || '').match(/^(https?:\/\/[^\/]+)/i); return m ? m[1] : ''; }
+function comciganAbsolute_(href, baseOrigin) {
+  href = String(href || '').trim();
+  if (/^https?:\/\//i.test(href)) return href;
+  if (href.charAt(0) === '/') return baseOrigin + href;
+  return baseOrigin + '/' + href.replace(/^\.?\//, '');
+}
+
+/**
+ * 지금 컴시간 주소를 새로 알아냅니다. 반환: { baseUrl, searchRoute, ttRoute, sc0, sc2, steps }
+ *  1) 진입점(컴시간학생.kr)에서 <frame src>를 찾아 '지금 서버 주소(baseUrl)'를 얻습니다.
+ *  2) 그 프레임 페이지(EUC-KR) 소스에서 school_ra(sc)의 경로와 sc_data(...) 값 3개를 꺼냅니다.
+ *     - searchRoute: 학교 검색 경로 (예: /36179?73629l)
+ *     - ttRoute: 시간표 경로 (searchRoute의 '?' 앞부분, 예: /36179)
+ *     - sc0: 시간표 토큰 접두어 (예전의 '73629_'에 해당, scData[0])
+ *     - sc2: 현재 주차 식별값 (scData[2])
+ * 성공 시 30분간 캐시합니다. steps에는 각 단계 결과가 담겨 진단에 씁니다.
+ */
+function resolveComciganRouting_(force) {
+  const cache = CacheService.getScriptCache();
+  if (!force) { try { const hit = cache.get(COMCIGAN_ROUTE_CACHE_KEY); if (hit) return JSON.parse(hit); } catch (e) {} }
+  const steps = [];
+  let lastErr = '진입점에 연결하지 못했습니다.';
+  for (let i = 0; i < COMCIGAN_ENTRY_CANDIDATES.length; i += 1) {
+    const entry = COMCIGAN_ENTRY_CANDIDATES[i];
+    try {
+      const r1 = UrlFetchApp.fetch(entry, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': COMCIGAN_UA } });
+      const code1 = r1.getResponseCode();
+      steps.push({ step: '진입점', url: entry, http: code1 });
+      if (code1 !== 200) { lastErr = entry + ' HTTP ' + code1; continue; }
+      const body = r1.getContentText('UTF-8').replace(/'/g, '"');
+      let frameUrl = entry;
+      const fm = body.match(/<frame[^>]+src="([^"]+)"/i) || body.match(/<iframe[^>]+src="([^"]+)"/i);
+      if (fm) frameUrl = comciganAbsolute_(fm[1], comciganOrigin_(entry));
+      steps.push({ step: '프레임', url: frameUrl, found: !!fm });
+      const r2 = UrlFetchApp.fetch(frameUrl, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': COMCIGAN_UA } });
+      const code2 = r2.getResponseCode();
+      steps.push({ step: '프레임 소스', http: code2 });
+      if (code2 !== 200) { lastErr = '프레임 페이지 HTTP ' + code2; continue; }
+      let src;
+      try { src = r2.getContentText('EUC-KR'); } catch (e) { src = r2.getContentText('UTF-8'); }
+      const origin = comciganOrigin_(frameUrl) || comciganOrigin_(entry);
+      const raIdx = src.indexOf('school_ra');
+      const ra = raIdx >= 0 ? src.substr(raIdx, 160).replace(/\s/g, '').match(/url:'(\.?\/[^']*)'/) : null;
+      const sdIdx = src.indexOf("sc_data('");
+      const sd = sdIdx >= 0 ? src.substr(sdIdx, 80).replace(/\s/g, '').match(/\(([^)]*)\)/) : null;
+      steps.push({ step: '식별코드', school_ra: !!ra, sc_data: !!sd });
+      if (!ra || !sd) { lastErr = '화면 소스에서 school_ra/sc_data를 찾지 못했습니다. (컴시간 구조가 또 바뀌었을 수 있습니다)'; continue; }
+      const searchRoute = ra[1].replace(/^\./, '');
+      const scData = sd[1].replace(/'/g, '').split(',').map(function(x) { return x.trim(); });
+      const route = { baseUrl: origin, searchRoute: searchRoute, ttRoute: searchRoute.split('?')[0], sc0: scData[0] || '', sc2: scData.length > 2 ? scData[2] : '', steps: steps };
+      if (!route.baseUrl || !route.ttRoute || !route.sc0) { lastErr = '라우팅 값이 비었습니다: ' + JSON.stringify(route); continue; }
+      try { cache.put(COMCIGAN_ROUTE_CACHE_KEY, JSON.stringify(route), 1800); } catch (e) {}
+      return route;
+    } catch (e) { lastErr = errorMessage_(e); steps.push({ step: '오류', url: entry, error: lastErr }); }
+  }
+  const err = new Error('컴시간 주소를 알아내지 못했습니다: ' + lastErr);
+  err._steps = steps;
+  throw err;
+}
+
+// 한 주차(y) 시간표 데이터(JSON)를 받아옵니다. y가 없으면 현재 주차(sc2)를 씁니다.
+function comciganDatasetUrl_(route, y) {
+  const token = Utilities.base64Encode(route.sc0 + comciganSchoolCode_() + '_0_' + y, Utilities.Charset.UTF_8);
+  return route.baseUrl + route.ttRoute + '?' + token;
+}
+function parseComciganBody_(response) {
+  if (!response || response.getResponseCode() !== 200) return null;
+  const text = response.getContentText('UTF-8');
+  const end = text.lastIndexOf('}');
+  if (end < 0) return null;
+  try { return JSON.parse(text.substring(0, end + 1)); } catch (error) { return null; }
+}
+function fetchComciganDataset_(route, y) {
+  const res = UrlFetchApp.fetch(comciganDatasetUrl_(route, y), { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': COMCIGAN_UA } });
+  return parseComciganBody_(res);
+}
 const TIMETABLE_WEEKDAYS = ['월', '화', '수', '목', '금'];
 
 function syncTimetableCacheAsAdmin_(request) {
@@ -775,6 +877,13 @@ function syncTimetableCache() {
     throw new Error('컴시간 원본에서 기간별 시간표를 하나도 받지 못했습니다. 기존 캐시는 보존했습니다.');
   }
 
+  // 자동 변동 감지: 직전 시간표(현재 캐시)와 새로 받은 시간표를 비교해, 바뀐 칸을 '시간표 변동' 시트에
+  // 자동으로 적습니다. 학교가 컴시간에 보강·교체를 반영하면 다음 30분 동기화 때 저절로 잡혀 대시보드 알림에 뜹니다.
+  // (나이스 경로의 syncNeisTimetable과 같은 방식)
+  const previousRows = sheet.getLastRow() >= 1 ? sheet.getRange(1, 1, sheet.getLastRow(), 9).getDisplayValues() : [];
+  let changed = 0;
+  try { changed = recordTimetableChanges_(spreadsheet, previousRows, rows, []); } catch (e) {}
+
   // 수집이 성공한 경우에만 시간표 캐시를 최신 스냅샷으로 교체합니다.
   sheet.clearContents();
   sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
@@ -788,22 +897,17 @@ function syncTimetableCache() {
   sheet.getRange('L1').setNumberFormat('@');
   PropertiesService.getScriptProperties().setProperty('TIMETABLE_LAST_SYNC', syncedAt.toISOString());
   invalidateSheetCache_([TIMETABLE_SHEET_NAME]);
-  return { success: true, periods: Object.keys(seenPeriods).length, rows: rows.length - 1, syncedAt: syncedAt.toISOString(), syncedAtText: syncedAtText };
+  return { success: true, periods: Object.keys(seenPeriods).length, rows: rows.length - 1, changed: changed, syncedAt: syncedAt.toISOString(), syncedAtText: syncedAtText };
 }
 
 function fetchComciganPeriods_(count) {
-  const requests = [];
-  for (let period = 1; period <= count; period += 1) {
-    const tokenText = TIMETABLE_API_PREFIX + TIMETABLE_SCHOOL_CODE + '_0_' + period;
-    requests.push({ url: TIMETABLE_API_PATH + Utilities.base64Encode(tokenText, Utilities.Charset.UTF_8), method: 'get', muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
-  }
-  return UrlFetchApp.fetchAll(requests).map(function(response) {
-    if (response.getResponseCode() !== 200) return null;
-    const text = response.getContentText('UTF-8');
-    const end = text.lastIndexOf('}');
-    if (end < 0) return null;
-    try { return JSON.parse(text.substring(0, end + 1)); } catch (error) { return null; }
-  });
+  const route = resolveComciganRouting_(false);
+  // 현재 주차(sc2)를 먼저, 그다음 앞으로의 주차 식별값(1..count)을 중복 없이 모읍니다.
+  const ys = [];
+  if (route.sc2 !== '') ys.push(route.sc2);
+  for (let period = 1; period <= count && ys.length < count; period += 1) { if (ys.indexOf(String(period)) < 0 && String(period) !== String(route.sc2)) ys.push(String(period)); }
+  const requests = ys.map(function(y) { return { url: comciganDatasetUrl_(route, y), method: 'get', muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': COMCIGAN_UA } }; });
+  return UrlFetchApp.fetchAll(requests).map(parseComciganBody_);
 }
 
 // 자동 동기화(30분 트리거)는 평일 07~17시에만 실제로 수집합니다. 메뉴·관리자 버튼으로 실행하면 시간과 관계없이 수집합니다.
@@ -812,27 +916,65 @@ function syncTimetableCacheScheduled() {
   const day = Number(Utilities.formatDate(now, 'Asia/Seoul', 'u'));
   const hour = Number(Utilities.formatDate(now, 'Asia/Seoul', 'H'));
   if (day > 5 || hour < 7 || hour > 17) return { success: true, skipped: true };
+  try { if (String(readSiteConfig_().timetableSource || 'neis') !== 'comcigan') return { success: true, skipped: true }; } catch (e) {}
   return syncTimetableCache();
 }
 
 function fetchComciganPeriod_(period) {
-  const tokenText = TIMETABLE_API_PREFIX + TIMETABLE_SCHOOL_CODE + '_0_' + period;
-  const token = Utilities.base64Encode(tokenText, Utilities.Charset.UTF_8);
-  const response = UrlFetchApp.fetch(TIMETABLE_API_PATH + token, {
-    method: 'get',
-    muteHttpExceptions: true,
-    followRedirects: true,
-    headers: { 'User-Agent': 'Mozilla/5.0' }
-  });
-  if (response.getResponseCode() !== 200) return null;
-  const text = response.getContentText('UTF-8');
-  const end = text.lastIndexOf('}');
-  if (end < 0) return null;
+  const route = resolveComciganRouting_(false);
+  const y = (period == null || period === 1) ? (route.sc2 !== '' ? route.sc2 : '1') : String(period);
+  return fetchComciganDataset_(route, y);
+}
+
+/**
+ * 컴시간 연결 단계별 진단. [학교·연동]의 [컴시간 연결 진단]에서 부릅니다.
+ * 어느 단계에서 막혔는지, 받은 데이터에 어떤 '자료###' 키가 있는지, 교사 시간표가 몇 줄 만들어지는지 보여 줍니다.
+ */
+function comciganDiagnose_() {
+  const out = { success: true, schoolCode: comciganSchoolCode_(), steps: [] };
+  let route;
   try {
-    return JSON.parse(text.substring(0, end + 1));
-  } catch (error) {
-    return null;
+    route = resolveComciganRouting_(true);
+    out.route = { baseUrl: route.baseUrl, ttRoute: route.ttRoute, searchRoute: route.searchRoute, sc0: route.sc0, sc2: route.sc2 };
+    out.steps = route.steps || [];
+  } catch (e) {
+    out.success = false; out.error = errorMessage_(e); out.steps = (e && e._steps) || [];
+    out.hint = '컴시간학생.kr에 연결하거나 화면 소스에서 주소를 읽지 못했습니다. 컴시간이 구조를 또 바꿨거나, 학교/서버 점검 중일 수 있습니다.';
+    return out;
   }
+  // 현재 주차 데이터 받아서 파싱 시험
+  let data = null;
+  try {
+    data = fetchComciganDataset_(route, route.sc2 !== '' ? route.sc2 : '1');
+  } catch (e) { out.datasetError = errorMessage_(e); }
+  if (!data) {
+    out.success = false;
+    out.error = (out.error || '') + ' 시간표 데이터(JSON)를 받지 못했습니다. 주소는 찾았지만 응답이 비었습니다.';
+    out.datasetUrlSample = comciganDatasetUrl_(route, route.sc2 !== '' ? route.sc2 : '1');
+    return out;
+  }
+  const keys = Object.keys(data);
+  out.dataKeys = keys.filter(function(k) { return /^자료\d+$/.test(k); });
+  out.hasExpected = { '자료446(교사명)': Array.isArray(data['자료446']), '자료492(과목)': Array.isArray(data['자료492']), '자료542(교사표)': Array.isArray(data['자료542']), '분리': data['분리'] };
+  out.startDate = String(data['시작일'] || '');
+  out.teacherCount = Array.isArray(data['자료446']) ? Math.max(0, data['자료446'].length - 1) : 0;
+  // 각 자료 키의 모양(길이/첫 원소 형태)을 요약해, 키가 바뀌었을 때 어느 키가 교사표인지 짐작하게 합니다.
+  out.keyShapes = out.dataKeys.map(function(k) {
+    const v = data[k]; let shape = typeof v;
+    if (Array.isArray(v)) { const el = v.length > 1 ? v[1] : null; shape = 'array[' + v.length + '] of ' + (Array.isArray(el) ? ('array[' + el.length + ']') : typeof el); }
+    return { key: k, shape: shape };
+  });
+  try {
+    const tmp = [['교사명', '학년', '반', '요일', '교시', '과목', '기간시작일', '교시시작', '교시종료']];
+    appendTeacherRows_(tmp, data, out.startDate);
+    out.parsedRows = tmp.length - 1;
+    out.sampleRow = tmp.length > 1 ? tmp[1] : null;
+    out.verdict = out.parsedRows > 0
+      ? '정상: 컴시간에서 시간표 ' + out.parsedRows + '줄을 만들었습니다. [교사 시간표 지금 만들기]를 쓰면 됩니다.'
+      : '주소·데이터는 받았지만 시간표 줄을 만들지 못했습니다. 아래 dataKeys/keyShapes를 보고 교사표 키(기본 자료542)를 맞춰야 합니다.';
+    if (out.parsedRows === 0) out.success = false;
+  } catch (e) { out.success = false; out.parseError = errorMessage_(e); }
+  return out;
 }
 
 function appendTeacherRows_(rows, data, startDate) {
@@ -962,68 +1104,6 @@ function appendActivity_(request) {
 }
 
 
-/**
- * 2026-08-26 교사별 원본 배열(자료542) 기준 강제 재생성 함수.
- * Apps Script 함수 목록에서 이 이름을 직접 실행하면 새 파서가 적용됐는지 명확히 확인할 수 있습니다.
- */
-function rebuildTimetableCacheFromTeacherTable_20260826() {
-  const result = syncTimetableCache();
-  PropertiesService.getScriptProperties().setProperty('TIMETABLE_PARSER_VERSION', 'teacherTables_자료542_2026-08-26');
-  Logger.log('시간표 캐시 재생성 완료: 자료542 교사별 원본 파서 적용 / ' + JSON.stringify(result));
-  return result;
-}
-
-function verifyUmDongHyunWednesday_20260826() {
-  const data = fetchComciganPeriod_(1);
-  if (!data) throw new Error('컴시간 원본을 읽지 못했습니다.');
-  const teacherTable = (data['자료542'] || [])[24];
-  const wednesday = teacherTable && teacherTable[3];
-  Logger.log('엄동현(24) 수요일 원본 배열: ' + JSON.stringify(wednesday));
-  return wednesday;
-}
-
-
-/**
- * 시간표 동기화 상태를 스프레드시트 탭에 기록합니다.
- * syncTimetableCache()가 비어 보일 때 이 함수를 실행하면 원본 응답과 생성 행 수를 바로 확인할 수 있습니다.
- */
-function diagnoseTimetableCache_20260826() {
-  const ss = openSpreadsheet_(TIMETABLE_SPREADSHEET_ID);
-  const statusSheet = ss.getSheetByName('시간표 동기화 상태') || ss.insertSheet('시간표 동기화 상태');
-  statusSheet.clearContents();
-  statusSheet.getRange(1, 1, 1, 2).setValues([['항목', '값']]);
-  const values = [
-    ['실행시각', new Date()],
-    ['대상 스프레드시트 ID', TIMETABLE_SPREADSHEET_ID],
-    ['학교 코드', TIMETABLE_SCHOOL_CODE],
-    ['파서 버전', '자료542 교사별 원본 / 2026-08-26']
-  ];
-  try {
-    const data = fetchComciganPeriod_(1);
-    if (!data) throw new Error('컴시간 원본 기간 1을 읽지 못했습니다.');
-    const tables = data['자료542'] || [];
-    const names = data['자료446'] || [];
-    const tempRows = [['교사명', '학년', '반', '요일', '교시', '과목', '기간시작일', '교시시작', '교시종료']];
-    appendTeacherRows_(tempRows, data, String(data['시작일'] || '').trim());
-    values.push(['컴시간 기간 시작일', String(data['시작일'] || '')]);
-    values.push(['원본 교사 수', String(Math.max(0, names.length - 1))]);
-    values.push(['교사별 원본 배열 수', String(Math.max(0, tables.length - 1))]);
-    values.push(['생성된 시간표 행 수', String(Math.max(0, tempRows.length - 1))]);
-    values.push(['엄동현 수요일 원본', JSON.stringify((tables[24] || [])[3] || [])]);
-    values.push(['판정', tempRows.length > 1 ? '정상: syncTimetableCache() 실행 시 시간표 캐시가 채워져야 합니다.' : '오류: 원본은 받았지만 시간표 행을 만들지 못했습니다.']);
-  } catch (error) {
-    values.push(['오류', String(error && error.message ? error.message : error)]);
-  }
-  statusSheet.getRange(2, 1, values.length, 2).setValues(values);
-  statusSheet.autoResizeColumns(1, 2);
-  return values;
-}
-
-/** 진단 후 즉시 캐시를 강제 생성하는 함수입니다. */
-function diagnoseAndSyncTimetableCache_20260826() {
-  diagnoseTimetableCache_20260826();
-  return syncTimetableCache();
-}
 
 
 /* ---------------- 수업 진도 구글 시트 동기화 ---------------- */
@@ -1211,8 +1291,11 @@ function showWeeklyDutyRotationStatus() {
 const PERMISSION_HEADERS = {
   calendar: '학사일정수정',
   notice: '전달사항수정',
-  duty: '급식당번수정'
+  duty: '급식당번수정',
+  ttchange: '시간표변동입력'
 };
+// '교사 권한 관리' 시트의 권한 열 순서(C열부터). 새 권한은 항상 뒤에 붙여 기존 열 위치를 지킵니다.
+const PERMISSION_COLUMN_ORDER = ['학사일정수정', '전달사항수정', '급식당번수정', '시간표변동입력'];
 
 function setupTeacherPermissionColumns() {
   const sheet = rosterSheet_();
@@ -1230,7 +1313,7 @@ function ensureTeacherPermissionSheet_(rosterSheet) {
   let sheet = spreadsheet.getSheetByName(wantedName);
   if (!sheet) sheet = spreadsheet.getSheets().find(function(candidate) { return String(candidate.getName()).trim() === wantedName; });
   if (!sheet) sheet = spreadsheet.insertSheet(wantedName);
-  const headers = ['아이디', '교사실명', '학사일정수정', '전달사항수정', '급식당번수정'];
+  const headers = ['아이디', '교사실명'].concat(PERMISSION_COLUMN_ORDER);
   if (sheet.getLastRow() < 1 || sheet.getLastColumn() < headers.length) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   } else {
@@ -1248,8 +1331,8 @@ function ensureTeacherPermissionSheet_(rosterSheet) {
   existing.forEach(function(row) { if (row[0]) oldById[String(row[0]).trim()] = row; });
   const output = rosterValues.slice(1).filter(function(row) { return String(row[idCol] || '').trim(); }).map(function(row) {
     const id = String(row[idCol] || '').trim();
-    const old = oldById[id] || ['', '', '', '', ''];
-    return [id, nameCol >= 0 ? String(row[nameCol] || '').trim() : id, old[2] || '', old[3] || '', old[4] || ''];
+    const old = oldById[id] || [];
+    return [id, nameCol >= 0 ? String(row[nameCol] || '').trim() : id].concat(PERMISSION_COLUMN_ORDER.map(function(_, i) { return old[i + 2] || ''; }));
   });
   if (sheet.getMaxRows() < Math.max(2, output.length + 1)) sheet.insertRowsAfter(sheet.getMaxRows(), output.length + 1 - sheet.getMaxRows());
   if (sheet.getLastRow() > 1) sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).clearContent();
@@ -1312,7 +1395,7 @@ function accountWithPermissions_(loginId, password) {
   const permissions = {};
   const permissionRow = readTeacherPermissionRow_(loginName);
   Object.keys(PERMISSION_HEADERS).forEach(function(key) {
-    const col = ['학사일정수정', '전달사항수정', '급식당번수정'].indexOf(PERMISSION_HEADERS[key]) + 2;
+    const col = PERMISSION_COLUMN_ORDER.indexOf(PERMISSION_HEADERS[key]) + 2;
     permissions[key] = isMaster || !!(permissionRow && normalizePermission_(permissionRow[col]));
   });
   return { sheet: sheet, headers: headers, rowNumber: rowIndex + 2, loginId: loginName, realName: realName, isMaster: isMaster, permissions: permissions, passwordIndex: passwordIndex };
@@ -1326,7 +1409,7 @@ function readTeacherPermissionRow_(loginName) {
     const spreadsheet = openSpreadsheet_(configuredSpreadsheetId_());
     const sheet = spreadsheet.getSheetByName(String(TEACHER_PERMISSION_SHEET_NAME).trim());
     if (!sheet || sheet.getLastRow() < 2) return null;
-    const width = Math.max(5, sheet.getLastColumn());
+    const width = Math.max(2 + PERMISSION_COLUMN_ORDER.length, sheet.getLastColumn());
     const values = sheet.getRange(1, 1, sheet.getLastRow(), width).getDisplayValues();
     return values.slice(1).find(function(row) { return String(row[0] || '').trim() === loginName; }) || null;
   } catch (e) {
@@ -1626,7 +1709,8 @@ function updateTeacherPermissions_(request) {
   if (targetIndex < 0) throw new Error('선택한 교사 계정을 교사 권한 관리 시트에서 찾지 못했습니다.');
   const permissions = request.permissions || {};
   Object.keys(PERMISSION_HEADERS).forEach(function(key) {
-    const permissionColumn = ['학사일정수정', '전달사항수정', '급식당번수정'].indexOf(PERMISSION_HEADERS[key]) + 3;
+    if (!(key in permissions)) return; // 예전 화면이 모르는 권한(예: 시간표변동입력)은 그대로 둡니다.
+    const permissionColumn = PERMISSION_COLUMN_ORDER.indexOf(PERMISSION_HEADERS[key]) + 3;
     permissionSheet.getRange(targetIndex + 2, permissionColumn).setValue(permissions[key] ? '허용' : '');
   });
   invalidateSheetCache_([TEACHER_PERMISSION_SHEET_NAME]);
@@ -2486,6 +2570,7 @@ function adminStatus_() {
     status.lastSync = PropertiesService.getScriptProperties().getProperty('TIMETABLE_LAST_SYNC') || '';
     status.editTrigger = ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === SHEET_EDIT_TRIGGER_HANDLER; });
   } catch (e) {}
+  try { status.neis = neisStatus_(); } catch (e) {}
   return status;
 }
 
@@ -2503,14 +2588,34 @@ function runAdminTool_(tool, args) {
       case 'connect': return connectSpreadsheet_(args.url);
       case 'setup': return { success: true, message: setupAll({ silent: true }) };
       case 'editTrigger': installSheetEditTrigger_(homeSpreadsheetId_()); return { success: true, message: '시트 수정 감지(캐시 비우기·학사일정 자동 정렬)를 켰습니다.' };
-      case 'ttSync': { const r = syncTimetableCache(); return { success: true, message: '시간표 캐시를 갱신했습니다. (' + (r.rows || 0) + '줄)' }; }
-      case 'ttOn': { const r = createTimetableTrigger(); return { success: true, message: '30분 자동 업데이트를 켰고 시간표를 갱신했습니다. (' + (r.rows || 0) + '줄)' }; }
+      case 'ttSync': { const r = syncTimetableCache(); return { success: true, message: '컴시간에서 시간표를 받았습니다. (' + (r.rows || 0) + '줄' + (r.changed ? ', 변동 ' + r.changed + '칸 자동 감지' : '') + ')' }; }
+      case 'ttOn': { const r = createTimetableTrigger(); return { success: true, message: '평일 30분 자동 업데이트를 켰고 지금 한 번 받았습니다. (' + (r.rows || 0) + '줄' + (r.changed ? ', 변동 ' + r.changed + '칸' : '') + ')' }; }
       case 'ttOff': return { success: true, message: removeTimetableTriggers_() + '개의 자동 업데이트를 껐습니다.' };
       case 'dutyCreate': createWeeklyDutyRotationSheet(); return { success: true, message: "'" + WEEKLY_DUTY_ROTATION_SHEET_NAME + "' 시트를 준비했습니다." };
       case 'dutyUpdate': { const r = updateWeeklyDutyRotationStatus(); return { success: true, message: r.monday + ' 주간은 ' + r.group + '조 담당입니다.' }; }
       case 'permSync': setupTeacherPermissionColumns(); return { success: true, message: '교사 권한 관리 시트를 계정과 동기화했습니다.' };
       case 'rosterRebuild': { const r = rebuildAllRosterSheet_(); return { success: true, message: '전체 명렬표를 다시 만들었습니다. (' + r.rows + '명)' }; }
       case 'hidePrivate': hidePrivateRecordSheets(); return { success: true, message: '수업 진도·학생 활동 기록 시트를 숨기고 보호했습니다.' };
+      case 'neisKey': return setNeisApiKey_(args.key);
+      case 'neisFind': return neisFindSchool_(args.school);
+      case 'schoolSearch': return schoolSearch_(args.keyword);
+      case 'schoolSelect': return schoolSelect_(args);
+      case 'schoolInfoSync': return syncSchoolInfo_();
+      case 'assignTemplate': return buildTeacherAssignTemplate_();
+      case 'neisTtSync': {
+        const r = syncNeisTimetable();
+        if (!hasNeisTimetableTrigger_()) { ensureNeisTimetableTrigger_(); r.message += '\n\n자동 업데이트도 켰습니다. 이제 평일 07~17시에 30분마다 저절로 갱신됩니다.'; }
+        return r;
+      }
+      case 'neisTtOn': return createNeisTimetableTriggers();
+      case 'ttSource': return setTimetableSource_(args.source);
+      case 'neisTtOff': return { success: true, message: removeNeisTimetableTriggers_() + '개의 나이스 시간표 자동 업데이트를 껐습니다.' };
+      case 'schoolInfo': return { success: true, info: readSchoolInfo_() };
+      case 'neisSync': return syncNeisSchedule();
+      case 'neisOn': { const r = createNeisTrigger(); return { success: true, message: r.message + '\n매일 새벽 5시쯤 자동으로 다시 받아 오도록 켰습니다.' }; }
+      case 'neisOff': return { success: true, message: removeNeisTriggers_() + '개의 나이스 자동 업데이트를 껐습니다.' };
+      case 'neisStatus': return Object.assign({ success: true }, neisStatus_());
+      case 'comciganDiagnose': return comciganDiagnose_();
       default: throw new Error('지원하지 않는 관리 작업입니다.');
     }
   } finally {
@@ -2540,35 +2645,94 @@ function adminToolWeb_(request) {
 }
 
 function setupPage_() {
-  const html =
-    '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>관리자 설정</title><style>' +
-    'body{margin:0;background:#f5f7f6;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#1f2937}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:#6b7280;font-size:13px;margin:0 0 18px}' +
-    '.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:18px 20px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 10px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
-    'input{flex:1;min-width:220px;border:1px solid #d1d5db;border-radius:8px;padding:9px 10px;font-size:13px}button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;background:#e5e7eb;color:#111827}button.p{background:#2563eb;color:#fff}button:disabled{opacity:.5}' +
-    '.kv{font-size:13px;line-height:1.8}.kv b{display:inline-block;width:120px;color:#374151}.kv a{color:#2563eb;word-break:break-all}.hint{font-size:12px;color:#6b7280;line-height:1.6;margin:8px 0 0}#out{white-space:pre-wrap;font-size:13px;line-height:1.6;display:none}#out.err{color:#b91c1c}#login{display:none}' +
-    '</style></head><body><main><h1>⚙️ 관리자 설정</h1><p class="sub">스프레드시트 연결과 예전 스프레드시트 메뉴 기능을 여기서 실행합니다.</p>' +
-    '<div class="card" id="login"><h2>마스터 로그인</h2><div class="row"><input id="lid" placeholder="아이디"><input id="lpw" type="password" placeholder="비밀번호"></div><p class="hint">앱스크립트 소유자 계정으로 열면 로그인이 필요 없습니다.</p></div>' +
-    '<div class="card"><h2>현재 연결</h2><div class="kv" id="st">불러오는 중...</div></div>' +
-    '<div class="card"><h2>스프레드시트 연결</h2>' +
-    '<div class="row"><input id="nm" placeholder="새 스프레드시트 이름 (예: 교무 도우미 2027)"><button class="p" data-t="create">새로 만들어 연결</button></div>' +
-    '<div class="row" style="margin-top:8px"><input id="url" placeholder="기존 스프레드시트 주소 붙여넣기"><button data-t="connect">이 시트 연결</button></div>' +
-    '<p class="hint">연결하면 필요한 시트를 자동으로 만들고, 새 시트에 교사 계정이 없으면 지금 시트의 계정(교사 아이디 비번·권한)을 복사합니다. 웹 주소(/exec)는 바뀌지 않습니다.</p></div>' +
-    '<div class="card"><h2>관리 도구</h2><div class="row">' +
-    '<button data-t="setup">🧰 필요한 시트 모두 만들기</button><button data-t="ttSync">🔄 시간표 캐시 지금 업데이트</button><button data-t="ttOn">⏱️ 30분 자동 업데이트 켜기</button><button data-t="ttOff">⏹️ 자동 업데이트 끄기</button>' +
-    '<button data-t="dutyCreate">▦ 조별 당번표 만들기</button><button data-t="dutyUpdate">↻ 이번 주 조 업데이트</button><button data-t="permSync">🔑 교사 권한 시트 동기화</button><button data-t="rosterRebuild">📋 전체 명렬표 다시 만들기</button><button data-t="editTrigger">✏️ 시트 수정 감지 다시 켜기</button><button data-t="hidePrivate">🔒 개인 기록 시트 숨기기</button>' +
-    '</div><p class="hint">학생 명렬 엑셀·교직원 명렬 한글 업로드는 웹 화면 [명렬 보기]의 마스터 버튼을 쓰세요.</p></div>' +
-    '<div class="card" id="out"></div></main><script>' +
-    'var owner=false;function $(i){return document.getElementById(i);}function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;"}[c];});}' +
-    'function out(t,e){var o=$("out");o.style.display="block";o.textContent=t;o.className="card"+(e?" err":"");o.scrollIntoView({behavior:"smooth"});}' +
-    'function showStatus(s){$("st").innerHTML=s.connected?"<b>스프레드시트</b><a target=_blank href=\\""+esc(s.url)+"\\">"+esc(s.name)+"</a><br><b>웹앱 주소</b>"+esc(s.webAppUrl||"-")+"<br><b>시간표 자동 갱신</b>"+(s.timetableTrigger?"켜짐":"꺼짐")+(s.lastSync?" (마지막 "+esc(s.lastSync)+")":"")+"<br><b>시트 수정 감지</b>"+(s.editTrigger?"켜짐":"꺼짐")+"<br><b>코드 버전</b>"+esc(s.codeVersion):"<b>스프레드시트</b>아직 연결되지 않았습니다. 아래에서 새로 만들거나 연결하세요.";}' +
-    'function cred(){return{loginId:$("lid").value.trim(),password:$("lpw").value};}' +
-    'function run(t){var args={};if(t==="create")args.name=$("nm").value;if(t==="connect"){args.url=$("url").value.trim();if(!args.url){out("스프레드시트 주소를 넣어 주세요.",true);return;}}' +
-    'if((t==="create"||t==="connect")&&!confirm("연결할 스프레드시트를 바꿉니다. 웹 화면의 모든 자료가 새 스프레드시트 기준으로 바뀝니다. 계속할까요?"))return;' +
-    'var bs=document.querySelectorAll("button");bs.forEach(function(b){b.disabled=true;});out("실행 중입니다... (시간표를 받아 오면 1분 가까이 걸릴 수 있어요)");' +
-    'google.script.run.withSuccessHandler(function(r){bs.forEach(function(b){b.disabled=false;});out((r&&r.message)||"완료했습니다."+(r&&r.url?"\\n"+r.url:""));refresh();}).withFailureHandler(function(e){bs.forEach(function(b){b.disabled=false;});out("실패: "+((e&&e.message)||e),true);}).setupPageCall(t,args,owner?null:cred());}' +
-    'function refresh(){google.script.run.withSuccessHandler(function(i){owner=i.owner;$("login").style.display=owner?"none":"block";showStatus(i.status);}).withFailureHandler(function(e){$("st").textContent="상태를 불러오지 못했습니다: "+((e&&e.message)||e);}).setupPageInfo();}' +
-    'document.querySelectorAll("button[data-t]").forEach(function(b){b.addEventListener("click",function(){run(b.getAttribute("data-t"));});});refresh();' +
-    '</script></body></html>';
+  // v18~: 관리자 설정 화면 (탭: 한눈에 보기 / 학교·나이스 / 스프레드시트 / 관리 도구)
+  const html = [
+    "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>관리자 설정</title>",
+    "<style>",
+    "*{box-sizing:border-box}body{margin:0;background:#f3f5f8;font-family:\"Pretendard\",\"Malgun Gothic\",\"Apple SD Gothic Neo\",sans-serif;color:#1f2937}",
+    "header{background:#fff;border-bottom:1px solid #e5e7eb;position:sticky;top:0;z-index:5}",
+    ".hd{max-width:980px;margin:0 auto;padding:16px 18px 0}.hd h1{font-size:20px;margin:0}.hd p{color:#6b7280;font-size:13px;margin:4px 0 12px}",
+    "nav{display:flex;gap:4px;overflow-x:auto}nav button{all:unset;cursor:pointer;padding:10px 14px;font-size:14px;font-weight:600;color:#6b7280;border-bottom:3px solid transparent;white-space:nowrap}nav button.on{color:#2563eb;border-color:#2563eb}",
+    "main{max-width:980px;margin:0 auto;padding:20px 18px 60px}.pane{display:none}.pane.on{display:block}",
+    ".card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:18px 20px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 4px}.card .d{font-size:12.5px;color:#6b7280;line-height:1.6;margin:0 0 12px}",
+    ".row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row+.row{margin-top:8px}",
+    "input{flex:1;min-width:220px;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;font-size:13px;outline:none}input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}",
+    "button{border:1px solid #d1d5db;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#111827}button:hover{background:#f9fafb}button.p{background:#2563eb;border-color:#2563eb;color:#fff}button.p:hover{background:#1d4ed8}button:disabled{opacity:.5;cursor:default}",
+    ".tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:14px}",
+    ".tile{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px 16px;cursor:pointer}.tile .k{font-size:12px;color:#6b7280;display:flex;justify-content:space-between;gap:6px}.tile .v{font-size:15px;font-weight:700;margin-top:6px;word-break:break-all}.tile .s{font-size:12px;color:#6b7280;margin-top:4px;word-break:break-all}",
+    ".dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#9ca3af}.ok .dot{background:#22a06b}.warn .dot{background:#e5a50a}.bad .dot{background:#d64545}",
+    ".pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#f3f4f6;color:#6b7280}.ok .pill{background:#e6f6ee;color:#17784f}.warn .pill{background:#fff5d9;color:#8a6100}.bad .pill{background:#fde8e8;color:#a52a2a}",
+    ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}.grp{border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;background:#fafbfc}.grp b{font-size:14px}.grp p{margin:4px 0 10px;color:#6b7280;font-size:12px;line-height:1.5}",
+    ".sch{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #eee;font-size:13px}.sch span{flex:1;line-height:1.5}.sch small{color:#6b7280}",
+    "#out{white-space:pre-wrap;font-size:13px;line-height:1.6;display:none;position:fixed;right:18px;bottom:18px;max-width:420px;box-shadow:0 12px 30px rgba(0,0,0,.15);z-index:9;border-left:4px solid #22a06b}#out.err{color:#b91c1c;border-left-color:#d64545}#out .x{float:right;border:0;padding:0 4px;background:none;font-size:16px}",
+    "#login{display:none;border-color:#fcd34d;background:#fffbeb}",
+    "</style></head><body>",
+    "<header><div class=\"hd\"><h1>⚙️ 교무 도우미 관리자 설정</h1><p>서버(Apps Script) 쪽 설정 화면입니다. 웹 화면의 [⚙️ 사이트 설정]에서도 같은 일을 할 수 있습니다.</p>",
+    "<nav><button data-pane=\"home\" class=\"on\">📊 한눈에 보기</button><button data-pane=\"school\">🏫 학교·나이스</button><button data-pane=\"sheet\">📄 스프레드시트</button><button data-pane=\"tools\">🧰 관리 도구</button></nav></div></header>",
+    "<main>",
+    "<div class=\"card\" id=\"login\"><h2>🔐 마스터 로그인</h2><p class=\"d\">앱스크립트를 만든 계정으로 열면 로그인이 필요 없습니다. 다른 계정이면 교무 도우미 마스터 계정을 넣으세요.</p><div class=\"row\"><input id=\"lid\" placeholder=\"아이디\"><input id=\"lpw\" type=\"password\" placeholder=\"비밀번호\"></div></div>",
+    "<section class=\"pane on\" data-pane=\"home\"><div class=\"tiles\" id=\"st\"><div class=\"tile\"><div class=\"k\">불러오는 중...</div></div></div>",
+    "<div class=\"card\"><h2>빠른 실행</h2><p class=\"d\">자주 쓰는 작업입니다.</p><div class=\"row\"><button class=\"p\" data-t=\"neisSync\">📅 학사일정 지금 받아오기</button><button data-t=\"neisTtSync\">🔄 교사 시간표 만들기</button><button data-t=\"dutyUpdate\">🔁 이번 주 당번 조 업데이트</button><button data-t=\"setup\">🧰 필요한 시트 모두 만들기</button></div></div></section>",
+    "<section class=\"pane\" data-pane=\"school\">",
+    "<div class=\"card\"><h2>① 우리 학교 선택</h2><p class=\"d\">학교 이름으로 찾아 고르면 나이스 학교코드(학사일정·학교 정보)가 저장되고 학교 정보를 받아 옵니다.</p><div class=\"row\"><input id=\"ns\" placeholder=\"학교 이름 (예: 기장중)\"><button class=\"p\" data-t=\"schoolSearch\">학교 검색</button></div><div id=\"sres\" style=\"margin-top:8px\"></div></div>",
+    "<div class=\"card\"><h2>② 나이스 인증키</h2><p class=\"d\">open.neis.go.kr 가입 → [인증키 신청]에서 무료로 받습니다. 저장할 때 나이스에 바로 확인하며, 키는 공개되지 않는 곳에 보관됩니다.</p><div class=\"row\"><input id=\"nk\" type=\"password\" placeholder=\"나이스 Open API 인증키\"><button data-t=\"neisKey\">인증키 저장</button></div></div>",
+    "<div class=\"card\"><h2>③ 학사일정 받아오기</h2><p class=\"d\">받아 온 일정은 '학사일정' 시트에 출처 '나이스'로 들어가고, 직접 입력한 일정은 그대로 둡니다.</p><div class=\"row\"><button class=\"p\" data-t=\"neisSync\">📅 지금 받아오기</button><button data-t=\"neisOn\">⏱️ 매일 자동 업데이트 켜기</button><button data-t=\"neisOff\">⏹️ 자동 업데이트 끄기</button></div></div>",
+    "<div class=\"card\"><h2>④ 교사 시간표 자동 업데이트</h2><p class=\"d\">출처를 고르세요. <b>컴시간(실시간)</b>은 학교에서 바꾸면 몇 분~수십 분 안에 반영됩니다. 나이스(보조)는 하루 한 번(아침) 갱신이라 당일 변경은 다음 날 반영됩니다.</p><div class=\"row\"><button data-t=\"ttSource\" data-src=\"comcigan\">🟢 컴시간(실시간·권장)</button><button data-t=\"ttSource\" data-src=\"neis\">나이스(보조)</button></div><div class=\"row\"><button class=\"p\" data-t=\"ttSync\">🔄 컴시간 지금 받기</button><button data-t=\"ttOn\">⏱️ 컴시간 평일 자동</button><button data-t=\"comciganDiagnose\">🔧 컴시간 연결 진단</button></div><div class=\"row\"><button data-t=\"assignTemplate\">① 배정표 틀(나이스)</button><button data-t=\"neisTtSync\">③ 나이스로 만들기</button><button data-t=\"neisTtOff\">⏹️ 나이스 끄기</button></div></div>",
+    "</section>",
+    "<section class=\"pane\" data-pane=\"sheet\">",
+    "<div class=\"card\"><h2>새 스프레드시트 만들기</h2><p class=\"d\">새 학년도처럼 처음부터 시작할 때 씁니다. 필요한 시트를 모두 만들고 지금 계정을 복사합니다.</p><div class=\"row\"><input id=\"nm\" placeholder=\"새 스프레드시트 이름 (예: 교무 도우미 2027)\"><button class=\"p\" data-t=\"create\">새로 만들어 연결</button></div></div>",
+    "<div class=\"card\"><h2>기존 스프레드시트 연결</h2><p class=\"d\">이미 쓰던 스프레드시트로 바꿉니다. 웹 주소(/exec)는 바뀌지 않습니다.</p><div class=\"row\"><input id=\"url\" placeholder=\"스프레드시트 주소 붙여넣기\"><button data-t=\"connect\">이 시트 연결</button></div></div>",
+    "</section>",
+    "<section class=\"pane\" data-pane=\"tools\"><div class=\"grid\">",
+    "<div class=\"grp\"><b>📄 시트 준비</b><p>이미 있는 시트와 내용은 건드리지 않습니다.</p><div class=\"row\"><button data-t=\"setup\">🧰 필요한 시트 모두 만들기</button><button data-t=\"editTrigger\">✏️ 시트 수정 감지 켜기</button><button data-t=\"hidePrivate\">🔒 개인 기록 시트 숨기기</button></div></div>",
+    "<div class=\"grp\"><b>🗓️ 교사 시간표 (나이스)</b><p>나이스 반별 시간표 + '교사 담당 배정' 시트로 만듭니다.</p><div class=\"row\"><button data-t=\"assignTemplate\">① 배정표 틀 만들기</button><button data-t=\"neisTtSync\">🔄 지금 만들기</button><button data-t=\"neisTtOn\">⏱️ 평일 자동 켜기</button><button data-t=\"neisTtOff\">⏹️ 자동 끄기</button></div></div>",
+    "<div class=\"grp\"><b>🍱 급식 조별 당번</b><p>조별 반복 당번표를 만들고 이번 주 조를 갱신합니다.</p><div class=\"row\"><button data-t=\"dutyCreate\">▦ 당번표 만들기</button><button data-t=\"dutyUpdate\">↻ 이번 주 조 업데이트</button></div></div>",
+    "<div class=\"grp\"><b>👥 명렬·권한</b><p>명렬 파일 업로드는 웹 화면 [명렬 보기]의 마스터 버튼을 쓰세요.</p><div class=\"row\"><button data-t=\"permSync\">🔑 권한 시트 동기화</button><button data-t=\"rosterRebuild\">📋 전체 명렬표 다시 만들기</button></div></div>",
+    "</div></section>",
+    "<div class=\"card\" id=\"out\"></div>",
+    "</main>",
+    "<script>",
+    "var owner=false;function $(i){return document.getElementById(i);}",
+    "function esc(s){return String(s==null?\"\":s).replace(/[&<>\"']/g,function(c){return{\"&\":\"&amp;\",\"<\":\"&lt;\",\">\":\"&gt;\",\"\\\"\":\"&quot;\",\"'\":\"&#39;\"}[c];});}",
+    "function pane(id){document.querySelectorAll(\"nav button\").forEach(function(b){b.classList.toggle(\"on\",b.getAttribute(\"data-pane\")===id);});document.querySelectorAll(\"section.pane\").forEach(function(p){p.classList.toggle(\"on\",p.getAttribute(\"data-pane\")===id);});window.scrollTo({top:0});}",
+    "document.querySelectorAll(\"nav button\").forEach(function(b){b.addEventListener(\"click\",function(){pane(b.getAttribute(\"data-pane\"));});});",
+    "function out(t,e){var o=$(\"out\");o.style.display=\"block\";o.innerHTML='<button class=\"x\" onclick=\"this.parentNode.style.display=\\'none\\'\">×</button>'+esc(t);o.className=\"card\"+(e?\" err\":\"\");}",
+    "function tile(label,value,sub,state,pill,go){return '<div class=\"tile '+state+'\" data-go=\"'+go+'\"><div class=\"k\"><span><span class=\"dot\"></span>'+esc(label)+'</span><span class=\"pill\">'+esc(pill)+'</span></div><div class=\"v\">'+value+'</div><div class=\"s\">'+esc(sub)+'</div></div>';}",
+    "function showStatus(s){",
+    "  var n=s.neis||{};var t=[];",
+    "  t.push(tile(\"스프레드시트\",s.connected?'<a target=\"_blank\" href=\"'+esc(s.url)+'\">'+esc(s.name)+'</a>':\"연결 안 됨\",s.connected?\"클릭하면 시트가 열립니다\":\"스프레드시트 메뉴에서 연결하세요\",s.connected?\"ok\":\"bad\",s.connected?\"연결됨\":\"필요\",\"sheet\"));",
+    "  t.push(tile(\"우리 학교\",esc(n.schoolName||\"선택 안 됨\"),n.schoolName?\"나이스 \"+n.officeCode+\"/\"+n.schoolCode:\"학교·나이스 메뉴에서 고르세요\",n.schoolName?\"ok\":\"bad\",n.schoolName?\"설정됨\":\"필요\",\"school\"));",
+    "  t.push(tile(\"나이스 인증키\",n.hasKey?\"저장됨\":\"없음\",n.hasKey?\"학사일정을 받을 수 있어요\":\"open.neis.go.kr에서 무료 발급\",n.hasKey?\"ok\":\"warn\",n.hasKey?\"정상\":\"필요\",\"school\"));",
+    "  var nf=/실패/.test(n.lastSync||\"\");",
+    "  t.push(tile(\"학사일정 자동\",n.trigger?\"매일 새벽 켜짐\":\"꺼짐\",n.lastSync?\"마지막: \"+n.lastSync:\"아직 받은 적 없음\",n.trigger?(nf?\"bad\":\"ok\"):\"\",n.trigger?(nf?\"실패\":\"켜짐\"):\"꺼짐\",\"school\"));",
+    "  var tf=/실패/.test(n.ttLastSync||\"\");t.push(tile(\"교사 시간표 (\"+(n.timetableSource===\"comcigan\"?\"컴시간\":\"나이스\")+\")\",n.ttTrigger?\"평일 30분마다 켜짐\":(n.timetableSource===\"comcigan\"?\"컴시간 모드\":\"꺼짐\"),n.ttLastSync?\"마지막: \"+n.ttLastSync:\"배정표를 채운 뒤 켜세요\",n.ttTrigger?(tf?\"bad\":\"ok\"):\"\",n.ttTrigger?(tf?\"실패\":\"켜짐\"):\"꺼짐\",\"school\"));",
+    "  t.push(tile(\"시트 수정 감지\",s.editTrigger?\"켜짐\":\"꺼짐\",\"시트를 직접 고치면 캐시 비우기·학사일정 정렬\",s.editTrigger?\"ok\":\"warn\",s.editTrigger?\"정상\":\"켜기 권장\",\"tools\"));",
+    "  t.push(tile(\"웹앱 주소\",esc((s.webAppUrl||\"-\").replace(/^https:\\/\\/script\\.google\\.com\\/macros\\/s\\//,\"…/\")),\"dashboard-config.js에 넣는 주소\",\"\", \"참고\",\"home\"));",
+    "  t.push(tile(\"서버 코드 버전\",esc(s.codeVersion||\"-\"),\"새 code.js를 붙여 넣으면 바뀝니다\",\"ok\",\"현재\",\"home\"));",
+    "  $(\"st\").innerHTML=t.join(\"\");var sf=$(\"srcfix\");if(sf)sf.style.display=n.timetableSource===\"comcigan\"?\"flex\":\"none\";",
+    "  $(\"st\").querySelectorAll(\"[data-go]\").forEach(function(x){x.addEventListener(\"click\",function(ev){if(ev.target.tagName===\"A\")return;pane(x.getAttribute(\"data-go\"));});});",
+    "}",
+    "function cred(){return{loginId:$(\"lid\").value.trim(),password:$(\"lpw\").value};}",
+    "function runArgs(t,a){run(t,a);}",
+    "function run(t,preset){var args=preset||{};",
+    "  if(t===\"create\")args.name=$(\"nm\").value;",
+    "  if(t===\"connect\"){args.url=$(\"url\").value.trim();if(!args.url){out(\"스프레드시트 주소를 넣어 주세요.\",true);return;}}",
+    "  if(t===\"schoolSearch\"){args.keyword=$(\"ns\").value.trim();if(!args.keyword){out(\"학교 이름을 넣어 주세요.\",true);return;}}",
+        "  if(t===\"ttSource\"){args.source=\"neis\";if(!confirm(\"교사 시간표를 나이스 자동으로 받을까요?\"))return;}",
+    "  if(t===\"neisKey\"){args.key=$(\"nk\").value.trim();if(!args.key){out(\"인증키를 넣어 주세요.\",true);return;}}",
+    "  if((t===\"create\"||t===\"connect\")&&!confirm(\"연결할 스프레드시트를 바꿉니다. 웹 화면의 모든 자료가 새 스프레드시트 기준으로 바뀝니다. 계속할까요?\"))return;",
+    "  var bs=document.querySelectorAll(\"main button\");bs.forEach(function(b){b.disabled=true;});out(\"실행 중입니다... (시간표를 받아 오면 1분 가까이 걸릴 수 있어요)\");",
+    "  google.script.run.withSuccessHandler(function(r){bs.forEach(function(b){b.disabled=false;});if(t===\"neisKey\")$(\"nk\").value=\"\";if(t===\"schoolSearch\")showSchools(r&&r.schools||[]);if(t===\"schoolSelect\"){$(\"sres\").innerHTML=\"\";}if(t===\"comciganDiagnose\"){out(JSON.stringify(r,null,2),r&&r.success===false);}else{out((r&&r.message)||\"완료했습니다.\"+(r&&r.url?\"\\n\"+r.url:\"\"),r&&r.success===false);}refresh();})",
+    "    .withFailureHandler(function(e){bs.forEach(function(b){b.disabled=false;});out(\"실패: \"+((e&&e.message)||e),true);}).setupPageCall(t,args,owner?null:cred());",
+    "}",
+    "var lastSchools=[];",
+    "function showSchools(list){lastSchools=list;$(\"sres\").innerHTML=list.map(function(s,i){return '<div class=\"sch\"><span><b>'+esc(s.name)+'</b> '+esc(s.region)+'<br><small>나이스 '+(s.neisSchoolCode?esc(s.neisOfficeCode+\"/\"+s.neisSchoolCode):\"없음\")+(s.address?\" · \"+esc(s.address):\"\")+'</small></span><button class=\"p\" data-pick=\"'+i+'\">선택</button></div>';}).join(\"\");",
+    "  $(\"sres\").querySelectorAll(\"button[data-pick]\").forEach(function(b){b.addEventListener(\"click\",function(){var s=lastSchools[Number(b.getAttribute(\"data-pick\"))];if(confirm(\"'\"+s.name+\"' (\"+s.region+\")을(를) 우리 학교로 저장할까요?\"))runArgs(\"schoolSelect\",s);});});}",
+    "function refresh(){google.script.run.withSuccessHandler(function(i){owner=i.owner;$(\"login\").style.display=owner?\"none\":\"block\";showStatus(i.status);}).withFailureHandler(function(e){$(\"st\").innerHTML='<div class=\"tile bad\"><div class=\"k\"><span><span class=\"dot\"></span>상태를 불러오지 못했습니다</span></div><div class=\"s\">'+esc((e&&e.message)||e)+'</div></div>';}).setupPageInfo();}",
+    "document.querySelectorAll(\"button[data-t]\").forEach(function(b){b.addEventListener(\"click\",function(){window.__src=b.getAttribute(\"data-src\");run(b.getAttribute(\"data-t\"));});});",
+    "refresh();",
+    "</script></body></html>"
+  ].join('\n');
   return HtmlService.createHtmlOutput(html).setTitle('관리자 설정').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -2583,6 +2747,995 @@ function handleSheetEdit(e) {
     if (e.range.getRow() < 2) return;
     sortCalendarSheetByDate_(sheet);
   } catch (error) {}
+}
+
+/* ---------------- 나이스 학사일정 자동 받아오기 (v16) ----------------
+ * 나이스 교육정보 개방포털(open.neis.go.kr) Open API의 학사일정(SchoolSchedule)을 받아 '학사일정' 시트에 넣습니다.
+ *  - 나이스에서 온 행은 E열(출처)에 '나이스'라고 표시합니다. 다시 받아 올 때는 이 표시가 있는 행만 지우고 새로 씁니다.
+ *  - 직접 입력한 행(E열이 비어 있는 행)은 절대 건드리지 않고, 같은 날짜·같은 제목이 이미 있으면 나이스 일정은 넣지 않습니다.
+ *  - 인증키는 공개되는 '사이트 설정' 시트가 아니라 스크립트 속성(NEIS_API_KEY)에 저장합니다.
+ *  - 학교는 '사이트 설정'의 나이스 시도교육청코드·학교코드로 정합니다. 관리 도구에서 학교 이름으로 찾아 저장할 수 있습니다.
+ */
+const NEIS_API_BASE = 'https://open.neis.go.kr/hub/';
+const NEIS_KEY_PROPERTY = 'NEIS_API_KEY';
+const NEIS_LAST_SYNC_PROPERTY = 'NEIS_LAST_SYNC';
+const NEIS_SOURCE_LABEL = '나이스';
+const NEIS_TRIGGER_HANDLER = 'syncNeisScheduleScheduled';
+// 매주 토요일마다 들어오는 '토요휴업일'처럼 달력을 어지럽히기만 하는 항목은 넣지 않습니다.
+const NEIS_SKIP_EVENT_PATTERN = /^\s*토요\s*휴업일\s*$/;
+
+function neisApiKey_() {
+  return String(PropertiesService.getScriptProperties().getProperty(NEIS_KEY_PROPERTY) || '').trim();
+}
+
+function setNeisApiKey_(key) {
+  const text = String(key || '').trim();
+  if (!text) throw new Error('나이스 인증키를 넣어 주세요.');
+  if (!/^[A-Za-z0-9]{16,64}$/.test(text)) throw new Error('나이스 인증키 형식이 올바르지 않습니다. 개방포털 [마이페이지 → 인증키 발급 내역]의 키를 그대로 붙여 넣으세요.');
+  const props = PropertiesService.getScriptProperties();
+  const previous = props.getProperty(NEIS_KEY_PROPERTY) || '';
+  props.setProperty(NEIS_KEY_PROPERTY, text);
+  // 저장하자마자 나이스에 한 번 물어봐서 키가 진짜 쓸 수 있는지 확인합니다. 틀린 키면 이전 키로 되돌립니다.
+  try {
+    var probeName = '';
+    try { probeName = String(readSiteConfig_().neisSchoolName || '').trim(); } catch (e) {}
+    neisFetch_('schoolInfo', { SCHUL_NM: probeName || '서울고등학교', pSize: 1 }); // 키가 쓸 수 있는지 확인용 질의(아무 실재 학교로 조회해 키 유효성만 봄)
+  } catch (e) {
+    const msg = errorMessage_(e);
+    if (/ERROR-290|ERROR-300|인증키/.test(msg)) {
+      if (previous) props.setProperty(NEIS_KEY_PROPERTY, previous); else props.deleteProperty(NEIS_KEY_PROPERTY);
+      throw new Error('나이스가 이 인증키를 받지 않았습니다. 키를 다시 확인하세요. (' + msg + ')');
+    }
+    return { success: true, message: '나이스 인증키를 저장했습니다. (나이스 서버 확인은 못 했습니다: ' + msg + ')' };
+  }
+  let extra = '';
+  try {
+    const cfg = readSiteConfig_();
+    if (cfg.neisSchoolCode && hasHomeSpreadsheet_()) {
+      const r = createNeisTrigger(); // 학사일정 지금 받기 + 매일 자동 켜기
+      extra = '\n\n' + r.message + '\n학사일정 매일 자동 업데이트도 켰습니다.';
+      try { if (String(cfg.timetableSource || 'neis') === 'neis') { const t = syncNeisTimetable(); ensureNeisTimetableTrigger_(); extra += '\n\n' + t.message + '\n교사 시간표 30분 자동 업데이트도 켰습니다.'; } }
+      catch (e) { extra += '\n\n교사 시간표는 아직 못 만들었습니다: ' + errorMessage_(e); }
+    }
+  } catch (e) { extra = '\n\n학사일정 자동 받기는 아직 못 켰습니다: ' + errorMessage_(e); }
+  return { success: true, message: '나이스 인증키를 저장했고, 나이스에서 정상 키로 확인됐습니다.' + extra };
+}
+
+// 나이스 Open API를 호출해 row 배열을 돌려줍니다. 자료가 없으면 빈 배열입니다.
+function neisFetch_(service, params) {
+  const key = neisApiKey_();
+  const query = Object.assign({ Type: 'json', pSize: 1000 }, params || {});
+  if (key) query.KEY = key;
+  const rows = [];
+  for (let page = 1; page <= 10; page += 1) {
+    query.pIndex = page;
+    const url = NEIS_API_BASE + service + '?' + Object.keys(query).map(function(k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(query[k]);
+    }).join('&');
+    const response = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true });
+    if (response.getResponseCode() !== 200) throw new Error('나이스 서버가 응답하지 않습니다. (HTTP ' + response.getResponseCode() + ')');
+    let data;
+    try { data = JSON.parse(response.getContentText('UTF-8')); }
+    catch (e) { throw new Error('나이스 응답을 읽지 못했습니다.'); }
+    if (data.RESULT) {
+      if (data.RESULT.CODE === 'INFO-200') break; // 해당하는 자료 없음
+      throw new Error('나이스 API 오류: ' + data.RESULT.MESSAGE + ' (' + data.RESULT.CODE + ')');
+    }
+    const block = data[service] || [];
+    const head = (block[0] && block[0].head) || [];
+    const total = Number((head[0] && head[0].list_total_count) || 0);
+    const list = (block[1] && block[1].row) || [];
+    Array.prototype.push.apply(rows, list);
+    // 인증키가 없으면 나이스는 맛보기 자료(최대 5건)만 주고 쪽수를 넘겨도 같은 자료를 돌려주므로 한 쪽만 읽습니다.
+    if (!key || !list.length || rows.length >= total) break;
+  }
+  return rows;
+}
+
+/**
+ * 학교를 찾아 '사이트 설정'에 나이스 시도교육청코드·학교코드를 저장합니다.
+ * 입력: 학교 이름(예: 기장중학교), 나이스 학교코드 7자리, 또는 '교육청코드/학교코드'(예: C10/7150000)
+ */
+function neisFindSchool_(input) {
+  const text = String(input || '').trim();
+  if (!text) throw new Error('학교 이름이나 나이스 학교코드를 넣어 주세요.');
+  let found;
+  const pair = text.match(/^([A-Z]\d{2})\s*[\/\s]\s*(\d{7})$/i);
+  if (pair) found = neisFetch_('schoolInfo', { ATPT_OFCDC_SC_CODE: pair[1].toUpperCase(), SD_SCHUL_CODE: pair[2] });
+  else if (/^\d{7}$/.test(text)) found = neisFetch_('schoolInfo', { SD_SCHUL_CODE: text });
+  else {
+    found = neisFetch_('schoolInfo', { SCHUL_NM: text });
+    const exact = found.filter(function(r) { return String(r.SCHUL_NM || '').trim() === text; });
+    if (exact.length) found = exact;
+  }
+  if (!found.length) throw new Error("'" + text + "' 학교를 나이스에서 찾지 못했습니다. 학교 이름을 정확히 넣어 주세요. (예: 기장중학교)");
+  if (found.length > 1) {
+    return {
+      success: false,
+      message: '같은 이름의 학교가 ' + found.length + '곳 있습니다. 아래에서 맞는 학교의 코드를 골라 [교육청코드/학교코드] 형식으로 다시 넣어 주세요.\n\n' +
+        found.slice(0, 20).map(function(r) { return r.ATPT_OFCDC_SC_CODE + '/' + r.SD_SCHUL_CODE + '  ' + r.SCHUL_NM + ' (' + (r.ORG_RDNMA || r.ATPT_OFCDC_SC_NM || '') + ')'; }).join('\n')
+    };
+  }
+  const school = found[0];
+  const config = readSiteConfig_();
+  config.sheetId = homeSpreadsheetId_();
+  config.neisOfficeCode = String(school.ATPT_OFCDC_SC_CODE || '').trim();
+  config.neisSchoolCode = String(school.SD_SCHUL_CODE || '').trim();
+  config.neisSchoolName = String(school.SCHUL_NM || '').trim();
+  writeSiteConfigToSheet_(config);
+  invalidateSiteConfigCache_();
+  return {
+    success: true,
+    message: "나이스 학교를 '" + config.neisSchoolName + "'(" + config.neisOfficeCode + '/' + config.neisSchoolCode + ')로 저장했습니다.' +
+      (neisApiKey_() ? '' : '\n이제 나이스 인증키를 저장하세요.')
+  };
+}
+
+// 이번 학년도(3월 1일 ~ 다음 해 2월 말)를 받아 옵니다. 12월~2월에는 다음 학년도 일정도 함께 받아 옵니다.
+function neisSyncRange_(today) {
+  const now = today || new Date();
+  const year = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+  const month = Number(Utilities.formatDate(now, 'Asia/Seoul', 'M'));
+  const schoolYear = month >= 3 ? year : year - 1;
+  const lastSchoolYear = (month === 12 || month <= 2) ? schoolYear + 1 : schoolYear;
+  const endYear = lastSchoolYear + 1;
+  const febEnd = new Date(endYear, 2, 0).getDate(); // 2월 마지막 날(윤년 포함)
+  return {
+    from: schoolYear + '0301',
+    to: endYear + '02' + febEnd,
+    fromIso: schoolYear + '-03-01',
+    toIso: endYear + '-02-' + febEnd
+  };
+}
+
+function neisDateIso_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return Utilities.formatDate(value, 'Asia/Seoul', 'yyyy-MM-dd');
+  const text = String(value == null ? '' : value).trim();
+  let m = text.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) m = text.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (!m) return '';
+  return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+}
+
+function neisTitleKey_(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, '').toLowerCase();
+}
+
+// 나이스 row 한 줄을 '학사일정' 시트 한 줄([날짜, 요일, 제목, 내용, 출처])로 바꿉니다.
+function neisRowToCalendarRow_(item) {
+  const iso = neisDateIso_(item.AA_YMD);
+  const title = String(item.EVENT_NM || '').trim();
+  if (!iso || !title || NEIS_SKIP_EVENT_PATTERN.test(title)) return null;
+  const details = [];
+  const grades = [['1', item.ONE_GRADE_EVENT_YN], ['2', item.TW_GRADE_EVENT_YN], ['3', item.THREE_GRADE_EVENT_YN]]
+    .filter(function(g) { return String(g[1] || '').toUpperCase() === 'Y'; })
+    .map(function(g) { return g[0]; });
+  if (grades.length && grades.length < 3) details.push(grades.join('·') + '학년');
+  const offDay = String(item.SBTR_DD_SC_NM || '').trim();
+  if (offDay && offDay !== '해당없음') details.push(offDay);
+  const content = String(item.EVENT_CNTNT || '').trim();
+  if (content && content !== title) details.push(content);
+  const parts = iso.split('-').map(Number);
+  const weekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(parts[0], parts[1] - 1, parts[2]).getDay()];
+  return [iso, weekday, title, details.join(' / '), NEIS_SOURCE_LABEL];
+}
+
+/** [편집기에서 실행 가능] 나이스 학사일정을 받아 '학사일정' 시트에 반영합니다. */
+function syncNeisSchedule() {
+  const config = readSiteConfig_();
+  const office = String(config.neisOfficeCode || '').trim();
+  const school = String(config.neisSchoolCode || '').trim();
+  if (!office || !school) throw new Error('나이스 학교가 정해지지 않았습니다. 관리 도구에서 학교 이름으로 먼저 찾아 저장하세요.');
+  if (!neisApiKey_()) throw new Error('나이스 인증키가 없습니다. 관리 도구에서 인증키를 먼저 저장하세요.');
+  const range = neisSyncRange_();
+  const items = neisFetch_('SchoolSchedule', { ATPT_OFCDC_SC_CODE: office, SD_SCHUL_CODE: school, AA_FROM_YMD: range.from, AA_TO_YMD: range.to });
+
+  const spreadsheet = homeSpreadsheet_();
+  const sheet = dashboardSheet_(spreadsheet, 'calendar');
+  if (!String(sheet.getRange(1, 5).getValue() || '').trim()) sheet.getRange(1, 5).setValue('출처').setFontWeight('bold');
+  const width = Math.max(5, sheet.getLastColumn());
+  const lastRow = sheet.getLastRow();
+  const raw = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, width).getValues() : [];
+  const shown = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, width).getDisplayValues() : [];
+
+  const keep = [];
+  const existingKeys = {};
+  let removed = 0;
+  raw.forEach(function(row, i) {
+    const iso = neisDateIso_(row[0]);
+    const display = shown[i].slice();
+    const isNeis = String(display[4] || '').trim() === NEIS_SOURCE_LABEL;
+    const isBlank = display.every(function(v) { return !String(v || '').trim(); });
+    if (isBlank) return;
+    if (isNeis && iso && iso >= range.fromIso && iso <= range.toIso) { removed += 1; return; }
+    display[0] = iso || display[0];
+    keep.push(display);
+    if (iso) existingKeys[iso + '|' + neisTitleKey_(display[2])] = true;
+  });
+
+  const added = [];
+  items.forEach(function(item) {
+    const row = neisRowToCalendarRow_(item);
+    if (!row) return;
+    const key = row[0] + '|' + neisTitleKey_(row[2]);
+    if (existingKeys[key]) return; // 직접 입력한 같은 일정이 있거나, 나이스에 같은 날 같은 행사가 두 번 있으면 한 번만
+    existingKeys[key] = true;
+    while (row.length < width) row.push('');
+    added.push(row);
+  });
+
+  const all = keep.concat(added);
+  if (lastRow >= 2) sheet.getRange(2, 1, lastRow - 1, width).clearContent();
+  if (all.length) {
+    sheet.getRange(2, 1, all.length, 1).setNumberFormat('@STRING@');
+    sheet.getRange(2, 1, all.length, width).setValues(all);
+  }
+  sortCalendarSheetByDate_(sheet);
+  invalidateSheetCache_([sheet.getName()]);
+
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  PropertiesService.getScriptProperties().setProperty(NEIS_LAST_SYNC_PROPERTY, stamp + ' (' + added.length + '건)');
+  return {
+    success: true,
+    added: added.length,
+    removed: removed,
+    message: '나이스 학사일정을 받아 왔습니다. ' + range.fromIso + ' ~ ' + range.toIso + ' 기간, ' + added.length + '건을 넣었습니다.' +
+      (removed ? ' (이전에 받아 온 ' + removed + '건은 새 자료로 바꿨습니다.)' : '')
+  };
+}
+
+// 자동 업데이트(매일 새벽)용. 실패해도 다음 날 다시 시도합니다.
+function syncNeisScheduleScheduled() {
+  try { return syncNeisSchedule(); }
+  catch (e) {
+    PropertiesService.getScriptProperties().setProperty(NEIS_LAST_SYNC_PROPERTY, Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm') + ' 실패: ' + errorMessage_(e));
+    return { success: false, error: errorMessage_(e) };
+  }
+}
+
+function hasNeisTrigger_() {
+  return ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === NEIS_TRIGGER_HANDLER; });
+}
+
+function removeNeisTriggers_() {
+  let count = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === NEIS_TRIGGER_HANDLER) { ScriptApp.deleteTrigger(t); count += 1; }
+  });
+  return count;
+}
+
+/** 매일 새벽 5~6시에 나이스 학사일정을 자동으로 받아 오게 하고, 지금 한 번 받아 옵니다. */
+function createNeisTrigger() {
+  const result = syncNeisSchedule();
+  removeNeisTriggers_();
+  ScriptApp.newTrigger(NEIS_TRIGGER_HANDLER).timeBased().everyDays(1).atHour(5).inTimezone('Asia/Seoul').create();
+  return result;
+}
+
+function neisStatus_() {
+  let config = {};
+  try { config = readSiteConfig_(); } catch (e) {}
+  return {
+    hasKey: !!neisApiKey_(),
+    comciganCode: config.schoolCode || '',
+    timetableSource: config.timetableSource || 'neis',
+    ttTrigger: (function() { try { return hasNeisTimetableTrigger_(); } catch (e) { return false; } })(),
+    ttLastSync: PropertiesService.getScriptProperties().getProperty(NEIS_TT_LAST_SYNC_PROPERTY) || '',
+    officeCode: config.neisOfficeCode || '',
+    schoolCode: config.neisSchoolCode || '',
+    schoolName: config.neisSchoolName || '',
+    trigger: (function() { try { return hasNeisTrigger_(); } catch (e) { return false; } })(),
+    lastSync: PropertiesService.getScriptProperties().getProperty(NEIS_LAST_SYNC_PROPERTY) || ''
+  };
+}
+
+/* ---------------- 학교 선택: 컴시간 학교코드 + 나이스 학교코드를 한 번에 (v17) ----------------
+ * 마스터가 학교 이름으로 검색하면 컴시간 알리미의 학교 검색과 나이스 학교 정보를 함께 찾아,
+ * 같은 학교끼리 묶어서 보여 줍니다. 고르면 '사이트 설정'의 학교 코드(컴시간)와 나이스 코드가 한 번에 저장됩니다.
+ */
+function eucKrPercentEncode_(text) {
+  let bytes;
+  try { bytes = Utilities.newBlob('').setDataFromString(String(text), 'EUC-KR').getBytes(); }
+  catch (e) { bytes = Utilities.newBlob('').setDataFromString(String(text), 'MS949').getBytes(); }
+  return bytes.map(function(b) { return '%' + ('0' + (b & 255).toString(16).toUpperCase()).slice(-2); }).join('');
+}
+
+/** 컴시간 알리미 학교 검색: [{ region, name, code }] */
+function comciganSearchSchools_(keyword) {
+  const route = resolveComciganRouting_(false);
+  const url = route.baseUrl + route.searchRoute + eucKrPercentEncode_(keyword);
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const COMCIGAN_SEARCH_DOWN = '컴시간 학교 검색을 지금 쓸 수 없습니다. 컴시간 학교코드는 [컴시간 학교코드 직접 입력] 칸에 넣어 주세요.';
+  if (res.getResponseCode() !== 200) throw new Error(COMCIGAN_SEARCH_DOWN + ' (HTTP ' + res.getResponseCode() + ')');
+  const text = res.getContentText('UTF-8');
+  const end = text.lastIndexOf('}');
+  // 2026-12 확인: 컴시간 알리미가 화면 코드를 암호화·난독화하면서 예전 검색 주소가 'Not Found'를 돌려줍니다.
+  if (end < 0) throw new Error(COMCIGAN_SEARCH_DOWN);
+  const list = (JSON.parse(text.substring(0, end + 1))['학교검색'] || []);
+  return list.map(function(r) {
+    return { region: String(r[1] || '').trim(), name: String(r[2] || '').trim(), code: String(r[3] || '').trim() };
+  }).filter(function(r) { return r.name && /^\d+$/.test(r.code); });
+}
+
+// 컴시간 지역 이름(예: 부산, 경북)과 나이스 시도교육청코드를 맞춰 봅니다.
+const NEIS_OFFICE_ALIASES_ = {
+  B10: ['서울'], C10: ['부산'], D10: ['대구'], E10: ['인천'], F10: ['광주'], G10: ['대전'], H10: ['울산'], I10: ['세종'],
+  J10: ['경기'], K10: ['강원'], M10: ['충북', '충청북'], N10: ['충남', '충청남'], P10: ['전북', '전라북'], Q10: ['전남', '전라남'],
+  R10: ['경북', '경상북'], S10: ['경남', '경상남'], T10: ['제주']
+};
+function regionMatchesOffice_(region, officeCode) {
+  const aliases = NEIS_OFFICE_ALIASES_[String(officeCode || '').toUpperCase()] || [];
+  const text = String(region || '').replace(/\s/g, '');
+  return !!text && aliases.some(function(a) { return text.indexOf(a) >= 0; });
+}
+function schoolNameKey_(name) { return String(name || '').replace(/\s/g, ''); }
+
+/** 학교 검색: 컴시간·나이스 결과를 학교별로 묶어 돌려줍니다. */
+function schoolSearch_(keyword) {
+  const text = String(keyword || '').trim();
+  if (text.length < 2) throw new Error('학교 이름을 두 글자 이상 넣어 주세요. (예: 기장중)');
+  const warnings = [];
+  let comci = [], neis = [];
+  try { comci = comciganSearchSchools_(text); } catch (e) { warnings.push(errorMessage_(e)); }
+  try { neis = neisFetch_('schoolInfo', { SCHUL_NM: text }); } catch (e) { warnings.push('나이스 검색 실패: ' + errorMessage_(e)); }
+  const used = {};
+  const schools = comci.map(function(c) {
+    let match = null;
+    neis.forEach(function(n, i) {
+      if (match || used[i]) return;
+      if (schoolNameKey_(n.SCHUL_NM) === schoolNameKey_(c.name) && regionMatchesOffice_(c.region, n.ATPT_OFCDC_SC_CODE)) { match = n; used[i] = true; }
+    });
+    return {
+      name: c.name,
+      region: c.region,
+      comciganCode: c.code,
+      neisOfficeCode: match ? String(match.ATPT_OFCDC_SC_CODE || '') : '',
+      neisSchoolCode: match ? String(match.SD_SCHUL_CODE || '') : '',
+      address: match ? String(match.ORG_RDNMA || '') : ''
+    };
+  });
+  neis.forEach(function(n, i) {
+    if (used[i]) return;
+    schools.push({
+      name: String(n.SCHUL_NM || ''),
+      region: String(n.LCTN_SC_NM || n.ATPT_OFCDC_SC_NM || ''),
+      comciganCode: '',
+      neisOfficeCode: String(n.ATPT_OFCDC_SC_CODE || ''),
+      neisSchoolCode: String(n.SD_SCHUL_CODE || ''),
+      address: String(n.ORG_RDNMA || '')
+    });
+  });
+  schools.forEach(function(sc) {
+    if (sc.comciganCode) return;
+    const hit = findRegistryEntry_(sc.neisSchoolCode, sc.name, sc.region);
+    if (hit && hit.comcigan) { sc.comciganCode = hit.comcigan; sc.comciganFrom = '학교 코드 목록'; }
+  });
+  if (!schools.length) {
+    return { success: false, schools: [], message: "'" + text + "'(으)로 찾은 학교가 없습니다." + (warnings.length ? '\n' + warnings.join('\n') : '') };
+  }
+  return {
+    success: true,
+    schools: schools.slice(0, 40),
+    message: schools.length + '개 학교를 찾았습니다. 우리 학교를 골라 [선택]을 누르세요.' + (warnings.length ? '\n' + warnings.join('\n') : '') +
+      (neisApiKey_() ? '' : '\n(나이스 인증키를 저장하기 전에는 나이스 검색 결과가 최대 5개까지만 나옵니다.)')
+  };
+}
+
+/** 학교 선택 저장: 컴시간 학교코드 → 사이트 설정 '학교 코드', 나이스 코드 → 나이스 칸 */
+function schoolSelect_(args) {
+  args = args || {};
+  const comciganCode = String(args.comciganCode || '').trim();
+  const officeCode = String(args.neisOfficeCode || '').trim().toUpperCase();
+  const schoolCode = String(args.neisSchoolCode || '').trim();
+  const name = String(args.name || '').trim();
+  if (comciganCode && !/^\d{1,8}$/.test(comciganCode)) throw new Error('컴시간 학교코드가 올바르지 않습니다.');
+  if (officeCode && !/^[A-Z]\d{2}$/.test(officeCode)) throw new Error('나이스 교육청코드가 올바르지 않습니다.');
+  if (schoolCode && !/^\d{7}$/.test(schoolCode)) throw new Error('나이스 학교코드가 올바르지 않습니다.');
+  if (!comciganCode && !schoolCode) throw new Error('저장할 학교코드가 없습니다.');
+  const config = readSiteConfig_();
+  config.sheetId = homeSpreadsheetId_();
+  let finalComcigan = comciganCode;
+  const schoolChanged = schoolCode && schoolCode !== String(config.neisSchoolCode || '');
+  if (!finalComcigan && schoolCode) {
+    // 학교를 바꿨으면 '학교 코드 목록'에서 그 학교의 컴시간 코드를 찾습니다. 없으면 예전 학교 코드를 지웁니다.
+    const hit = findRegistryEntry_(schoolCode, name, args.region);
+    if (hit && hit.comcigan) finalComcigan = hit.comcigan;
+    else if (schoolChanged) config.schoolCode = '';
+  }
+  const changedComcigan = finalComcigan && finalComcigan !== String(config.schoolCode || '');
+  if (finalComcigan) config.schoolCode = finalComcigan;
+  if (schoolCode) {
+    config.neisOfficeCode = officeCode;
+    config.neisSchoolCode = schoolCode;
+    config.neisSchoolName = name;
+  }
+  writeSiteConfigToSheet_(config);
+  invalidateSiteConfigCache_();
+  const lines = ["'" + (name || '선택한 학교') + "'(으)로 저장했습니다."];
+  lines.push('컴시간 학교코드: ' + (finalComcigan ? finalComcigan + (comciganCode ? '' : " ('학교 코드 목록'에서 찾음)") : (config.schoolCode ? config.schoolCode + ' (기존 값 유지)' : "없음 → 아래 칸에 직접 넣으면 '학교 코드 목록'에도 저장됩니다")));
+  try {
+    upsertSchoolRegistry_({
+      name: name || config.neisSchoolName || '', region: String(args.region || ''),
+      office: schoolCode ? officeCode : String(config.neisOfficeCode || ''), neis: schoolCode || String(config.neisSchoolCode || ''),
+      comcigan: finalComcigan || '', address: String(args.address || '')
+    });
+  } catch (e) {}
+  lines.push('나이스 코드: ' + (schoolCode ? officeCode + '/' + schoolCode : '(나이스에서 못 찾음, 기존 값 유지)'));
+  if (changedComcigan) lines.push('\n학교가 바뀌었으니 [🔄 시간표 캐시 지금 업데이트]를 눌러 교사 시간표를 새로 받아 오세요.');
+  if (schoolCode) {
+    try { const info = syncSchoolInfo_(); lines.push('\n' + info.message); }
+    catch (e) { lines.push('\n학교 정보는 받아 오지 못했습니다: ' + errorMessage_(e)); }
+    lines.push('\n나이스 학사일정은 [📅 지금 받아오기]로 받아 옵니다.');
+  }
+  return { success: true, message: lines.join('\n') };
+}
+
+/* ---------------- 학교 정보 (나이스 학교기본정보 schoolInfo) (v17) ----------------
+ * 선택한 학교의 기본 정보(주소·전화·팩스·홈페이지 등)를 나이스에서 받아 '학교 정보' 시트에 저장합니다.
+ * 이 시트는 공개 자료라 로그인 전 화면에서도 읽을 수 있습니다. (개인정보 없음)
+ */
+const SCHOOL_INFO_SHEET_NAME = '학교 정보';
+const SCHOOL_INFO_FIELDS_ = [
+  ['SCHUL_NM', '학교명'], ['ENG_SCHUL_NM', '영문 학교명'], ['SCHUL_KND_SC_NM', '학교 종류'], ['FOND_SC_NM', '설립 구분'],
+  ['COEDU_SC_NM', '남녀공학 구분'], ['ATPT_OFCDC_SC_NM', '시도교육청'], ['JU_ORG_NM', '관할 교육지원청'],
+  ['ORG_RDNZC', '우편번호'], ['ORG_RDNMA', '주소'], ['ORG_RDNDA', '상세주소'], ['ORG_TELNO', '전화번호'], ['ORG_FAXNO', '팩스번호'],
+  ['HMPG_ADRES', '홈페이지'], ['FOND_YMD', '설립일'], ['FOAS_MEMRD', '개교기념일'],
+  ['ATPT_OFCDC_SC_CODE', '나이스 시도교육청코드'], ['SD_SCHUL_CODE', '나이스 학교코드'], ['LOAD_DTM', '나이스 자료 기준일']
+];
+
+function neisSchoolInfo_(officeCode, schoolCode) {
+  const rows = neisFetch_('schoolInfo', { ATPT_OFCDC_SC_CODE: officeCode, SD_SCHUL_CODE: schoolCode });
+  if (!rows.length) throw new Error('나이스에서 학교 정보를 찾지 못했습니다. (' + officeCode + '/' + schoolCode + ')');
+  return rows[0];
+}
+
+function formatNeisYmd_(value) {
+  const m = String(value || '').match(/^(\d{4})(\d{2})(\d{2})$/);
+  return m ? m[1] + '-' + m[2] + '-' + m[3] : String(value == null ? '' : value).trim();
+}
+
+/** 학교 정보를 받아 '학교 정보' 시트에 씁니다. 학교를 선택하면 자동으로 실행되고, 관리 도구에서 다시 받을 수도 있습니다. */
+function syncSchoolInfo_() {
+  const config = readSiteConfig_();
+  const office = String(config.neisOfficeCode || '').trim();
+  const school = String(config.neisSchoolCode || '').trim();
+  if (!office || !school) throw new Error('먼저 학교를 선택하세요.');
+  const info = neisSchoolInfo_(office, school);
+  const rows = SCHOOL_INFO_FIELDS_.map(function(f) {
+    let v = info[f[0]];
+    v = (f[0] === 'FOND_YMD' || f[0] === 'FOAS_MEMRD' || f[0] === 'LOAD_DTM') ? formatNeisYmd_(v) : String(v == null ? '' : v).trim();
+    if (f[0] === 'ORG_RDNDA') v = v.replace(/^[,\s]+/, '');
+    return [f[1], v];
+  });
+  rows.push(['컴시간 학교코드', String(config.schoolCode || '')]);
+  rows.push(['받아 온 시각', Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm')]);
+  const ss = homeSpreadsheet_();
+  let sheet = ss.getSheetByName(SCHOOL_INFO_SHEET_NAME);
+  if (!sheet) sheet = ss.insertSheet(SCHOOL_INFO_SHEET_NAME);
+  sheet.clearContents();
+  sheet.getRange(1, 1, 1, 2).setValues([['항목', '값']]).setFontWeight('bold');
+  sheet.getRange(2, 2, rows.length, 1).setNumberFormat('@STRING@');
+  sheet.getRange(2, 1, rows.length, 2).setValues(rows);
+  sheet.setFrozenRows(1);
+  invalidateSheetCache_([SCHOOL_INFO_SHEET_NAME]);
+  const pick = {};
+  rows.forEach(function(r) { pick[r[0]] = r[1]; });
+  return {
+    success: true,
+    info: pick,
+    message: "'" + pick['학교명'] + "' 학교 정보를 받아 '" + SCHOOL_INFO_SHEET_NAME + "' 시트에 저장했습니다.\n" +
+      '주소: ' + pick['주소'] + '\n전화: ' + pick['전화번호'] + '\n홈페이지: ' + pick['홈페이지']
+  };
+}
+
+function readSchoolInfo_() {
+  try {
+    const sheet = homeSpreadsheet_().getSheetByName(SCHOOL_INFO_SHEET_NAME);
+    if (!sheet || sheet.getLastRow() < 2) return {};
+    const out = {};
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getDisplayValues().forEach(function(r) { if (r[0]) out[r[0]] = r[1]; });
+    return out;
+  } catch (e) { return {}; }
+}
+
+/* ---------------- 교사 시간표 자동 만들기: 나이스 반별 시간표 + 교사 담당 배정표 (v19) ----------------
+ * 컴시간 알리미는 2026-12부터 자동 수집을 막아 두어(암호화·시간 토큰), 공개 API인 나이스 반별 시간표(misTimetable)를 씁니다.
+ *  1) 나이스에서 이번 주·다음 주 전체 학급의 날짜별 시간표(학년·반·교시·과목)를 받습니다. (매일 자동)
+ *  2) '교사 담당 배정' 시트(교사명·학년·반·과목)로 각 수업의 담당 교사를 찾습니다. (학기 초 한 번 입력)
+ *  3) 결과를 기존 '시간표 캐시' 시트 형식 그대로 써서, 대시보드 '오늘 내 시간표'와 교사 시간표 화면이 그대로 동작합니다.
+ */
+const TEACHER_ASSIGN_SHEET_NAME = '교사 담당 배정';
+const TEACHER_ASSIGN_HEADER = ['교사명', '학년', '반', '과목', '비고'];
+const PERIOD_TIME_SHEET_NAME = '교시 시간';
+const PERIOD_TIME_DEFAULTS = [[1, '09:00', '09:45'], [2, '09:55', '10:40'], [3, '10:50', '11:35'], [4, '11:45', '12:30'], [5, '13:30', '14:15'], [6, '14:25', '15:10'], [7, '15:20', '16:05']];
+const NEIS_TT_TRIGGER_HANDLER = 'syncNeisTimetableScheduled';
+const NEIS_TT_LAST_SYNC_PROPERTY = 'NEIS_TT_LAST_SYNC';
+
+// 나이스는 보강 수업을 '[보강]국어'처럼 앞에 꼬리표를 붙여 보냅니다. 과목을 맞출 때는 꼬리표를 떼고 봅니다.
+function splitSubjectTag_(value) {
+  let text = String(value == null ? '' : value).replace(/^[\s*·\-]+/, '').trim();
+  const tags = [];
+  let m;
+  while ((m = text.match(/^[\[\(（【<]\s*([^\]\)）】>]{1,10})\s*[\]\)）】>]\s*/))) { tags.push(m[1].trim()); text = text.slice(m[0].length); }
+  return { subject: text.trim(), tags: tags };
+}
+function subjectKey_(value) {
+  return splitSubjectTag_(value).subject.replace(/[\s()（）\[\]]/g, '').toLowerCase();
+}
+
+// '1,2,3' · '1-4' · '1~4' · '전체' · '1반' 모두 받아 줍니다. 전체는 null(모든 반)로 돌려줍니다.
+function parseClassList_(value) {
+  const text = String(value == null ? '' : value).replace(/반/g, '').trim();
+  if (!text || /^(전체|모두|all|\*)$/i.test(text)) return null;
+  const out = {};
+  text.split(/[,\s/]+/).forEach(function(part) {
+    const m = part.match(/^(\d+)\s*[-~]\s*(\d+)$/);
+    if (m) { for (let i = Number(m[1]); i <= Number(m[2]); i += 1) out[i] = true; }
+    else if (/^\d+$/.test(part)) out[Number(part)] = true;
+  });
+  return Object.keys(out).map(Number);
+}
+
+function periodTimes_(ss) {
+  let sheet = ss.getSheetByName(PERIOD_TIME_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(PERIOD_TIME_SHEET_NAME);
+    sheet.getRange(1, 1, 1, 3).setValues([['교시', '시작', '종료']]).setFontWeight('bold').setBackground('#e6efe7');
+    sheet.getRange(2, 2, PERIOD_TIME_DEFAULTS.length, 2).setNumberFormat('@STRING@');
+    sheet.getRange(2, 1, PERIOD_TIME_DEFAULTS.length, 3).setValues(PERIOD_TIME_DEFAULTS);
+    sheet.setFrozenRows(1);
+  }
+  const map = {};
+  if (sheet.getLastRow() >= 2) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues().forEach(function(r) {
+      const p = Number(String(r[0]).replace(/[^0-9]/g, ''));
+      if (p) map[p] = [String(r[1] || '').trim(), String(r[2] || '').trim()];
+    });
+  }
+  return map;
+}
+
+function teacherAssignSheet_(ss) {
+  let sheet = ss.getSheetByName(TEACHER_ASSIGN_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(TEACHER_ASSIGN_SHEET_NAME);
+    sheet.getRange(1, 1, 1, TEACHER_ASSIGN_HEADER.length).setValues([TEACHER_ASSIGN_HEADER]).setFontWeight('bold').setBackground('#e6efe7');
+    sheet.setFrozenRows(1);
+    sheet.getRange('C:C').setNumberFormat('@STRING@');
+  }
+  return sheet;
+}
+
+// { '학년|반|과목키': [교사명, ...] }
+function readTeacherAssignments_(ss) {
+  const sheet = teacherAssignSheet_(ss);
+  const map = {};
+  if (sheet.getLastRow() < 2) return map;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getDisplayValues().forEach(function(r) {
+    const teacher = String(r[0] || '').trim();
+    const grade = Number(String(r[1] || '').replace(/[^0-9]/g, ''));
+    const subject = subjectKey_(r[3]);
+    if (!teacher || !grade || !subject) return;
+    const classes = parseClassList_(r[2]);
+    const list = classes === null ? ['*'] : classes;
+    list.forEach(function(c) {
+      const key = grade + '|' + c + '|' + subject;
+      if (!map[key]) map[key] = [];
+      if (map[key].indexOf(teacher) < 0) map[key].push(teacher);
+    });
+  });
+  return map;
+}
+
+function weekRangeForTimetable_() {
+  const now = new Date();
+  const dow = Number(Utilities.formatDate(now, 'Asia/Seoul', 'u')); // 1=월 ... 7=일
+  const base = new Date(now.getTime() + (dow >= 6 ? (8 - dow) : (1 - dow)) * 86400000); // 이번 주 월요일(주말이면 다음 주 월요일)
+  const end = new Date(base.getTime() + 11 * 86400000); // 다음 주 금요일
+  const f = function(d) { return Utilities.formatDate(d, 'Asia/Seoul', 'yyyyMMdd'); };
+  return { from: f(base), to: f(end) };
+}
+
+function fetchNeisClassTimetable_(range) {
+  const config = readSiteConfig_();
+  const office = String(config.neisOfficeCode || '').trim();
+  const school = String(config.neisSchoolCode || '').trim();
+  if (!office || !school) throw new Error('먼저 [학교·연동]에서 우리 학교를 선택하세요.');
+  if (!neisApiKey_()) throw new Error('나이스 인증키가 필요합니다. 인증키 없이 받으면 5칸만 받아져서 시간표를 만들 수 없습니다.');
+  return neisFetch_('misTimetable', { ATPT_OFCDC_SC_CODE: office, SD_SCHUL_CODE: school, TI_FROM_YMD: range.from, TI_TO_YMD: range.to });
+}
+
+/** 배정표 틀 만들기: 나이스 시간표에 나오는 학년·과목·반을 모아 교사명만 비워 둔 줄을 넣습니다. (이미 적힌 줄은 그대로) */
+function buildTeacherAssignTemplate_() {
+  const ss = homeSpreadsheet_();
+  const items = fetchNeisClassTimetable_(weekRangeForTimetable_());
+  if (!items.length) throw new Error('나이스에 이번 주·다음 주 시간표가 아직 없습니다. 방학 중이면 개학 주에 다시 해 보세요.');
+  const sheet = teacherAssignSheet_(ss);
+  const existing = {};
+  if (sheet.getLastRow() >= 2) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getDisplayValues().forEach(function(r) {
+      const g = Number(String(r[1] || '').replace(/[^0-9]/g, ''));
+      if (g && r[3]) existing[g + '|' + subjectKey_(r[3])] = true;
+    });
+  }
+  const groups = {};
+  items.forEach(function(it) {
+    const g = Number(it.GRADE), c = Number(it.CLASS_NM), subject = splitSubjectTag_(it.ITRT_CNTNT).subject;
+    if (!g || !c || !subject) return;
+    const key = g + '|' + subjectKey_(subject);
+    if (!groups[key]) groups[key] = { grade: g, subject: subject, classes: {} };
+    groups[key].classes[c] = true;
+  });
+  const rows = Object.keys(groups).filter(function(k) { return !existing[k]; }).map(function(k) {
+    const x = groups[k];
+    const cls = Object.keys(x.classes).map(Number).sort(function(a, b) { return a - b; });
+    return ['', x.grade, cls.join(','), x.subject, '반마다 선생님이 다르면 줄을 복사해 반을 나눠 적으세요'];
+  }).sort(function(a, b) { return a[1] - b[1] || String(a[3]).localeCompare(String(b[3]), 'ko'); });
+  if (rows.length) {
+    const start = sheet.getLastRow() + 1;
+    sheet.getRange(start, 3, rows.length, 1).setNumberFormat('@STRING@');
+    sheet.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+  }
+  periodTimes_(ss);
+  return { success: true, added: rows.length, message: "'" + TEACHER_ASSIGN_SHEET_NAME + "' 시트에 " + rows.length + '줄을 넣었습니다. 교사명(A열)만 채우고 [교사 시간표 지금 만들기]를 누르세요.' + (rows.length ? '' : ' (이미 모든 학년·과목 줄이 있습니다)') };
+}
+
+/** 나이스 반별 시간표 + 배정표로 '시간표 캐시'를 만듭니다. */
+function syncNeisTimetable() {
+  const ss = homeSpreadsheet_();
+  const range = weekRangeForTimetable_();
+  const items = fetchNeisClassTimetable_(range);
+  if (!items.length) throw new Error('나이스에 ' + range.from + '~' + range.to + ' 시간표가 아직 없습니다. 기존 시간표 캐시는 그대로 두었습니다.');
+  const assign = readTeacherAssignments_(ss);
+  if (!Object.keys(assign).length) throw new Error("'" + TEACHER_ASSIGN_SHEET_NAME + "' 시트가 비어 있습니다. [배정표 틀 만들기]로 줄을 만든 뒤 교사명을 채우세요.");
+  const times = periodTimes_(ss);
+  const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+  const out = [['교사명', '학년', '반', '요일', '교시', '과목', '기간시작일', '교시시작', '교시종료']];
+  const missing = {};
+  const seen = {};
+  const tagged = [];
+  items.forEach(function(it) {
+    const ymd = String(it.ALL_TI_YMD || '');
+    const m = ymd.match(/^(\d{4})(\d{2})(\d{2})$/);
+    const g = Number(it.GRADE), c = Number(it.CLASS_NM), p = Number(it.PERIO);
+    const parsed = splitSubjectTag_(it.ITRT_CNTNT);
+    const tag = parsed.tags.join('·');
+    const subject = parsed.subject + (tag ? ' [' + tag + ']' : '');
+    if (!m || !g || !c || !p || !parsed.subject) return;
+    const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const day = weekdays[date.getDay()];
+    const monday = new Date(date.getTime() - ((date.getDay() + 6) % 7) * 86400000);
+    const periodStart = Utilities.formatDate(monday, 'Asia/Seoul', 'yyyy-MM-dd');
+    const sk = subjectKey_(parsed.subject);
+    const teachers = assign[g + '|' + c + '|' + sk] || assign[g + '|*|' + sk];
+    if (tag) tagged.push({ date: Utilities.formatDate(date, 'Asia/Seoul', 'yyyy-MM-dd'), day: day, period: p, teacher: (teachers || []).join(', '), grade: g, cls: c, subject: parsed.subject, tag: tag });
+    if (!teachers) { missing[g + '학년 ' + parsed.subject] = (missing[g + '학년 ' + parsed.subject] || 0) + 1; return; }
+    const t = times[p] || ['', ''];
+    teachers.forEach(function(name) {
+      const key = [name, g, c, periodStart, day, p].join('|');
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push([name, g + '학년', c + '반', day, p, subject, periodStart, t[0], t[1]]);
+    });
+  });
+  if (out.length <= 1) throw new Error('배정표와 맞는 수업이 하나도 없습니다. 배정표의 과목 이름이 나이스 과목 이름과 같은지 확인하세요.');
+  const sheet = ss.getSheetByName(TIMETABLE_SHEET_NAME) || ss.insertSheet(TIMETABLE_SHEET_NAME);
+  const previousRows = sheet.getLastRow() >= 1 ? sheet.getRange(1, 1, sheet.getLastRow(), 9).getDisplayValues() : [];
+  let changed = 0;
+  try { changed = recordTimetableChanges_(ss, previousRows, out, tagged); } catch (e) {}
+  sheet.clearContents();
+  sheet.getRange(2, 7, out.length - 1, 1).setNumberFormat('@');
+  sheet.getRange(1, 1, out.length, out[0].length).setValues(out);
+  sheet.setFrozenRows(1);
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+  sheet.getRange('K1:L1').setValues([['시간표 캐시 전체 업데이트 시각 (나이스)', stamp]]);
+  invalidateSheetCache_([TIMETABLE_SHEET_NAME]);
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('TIMETABLE_LAST_SYNC', new Date().toISOString());
+  const missingList = Object.keys(missing);
+  props.setProperty(NEIS_TT_LAST_SYNC_PROPERTY, stamp.slice(0, 16) + ' (' + (out.length - 1) + '칸' + (missingList.length ? ', 배정 없음 ' + missingList.length + '과목' : '') + ')');
+  return {
+    success: true,
+    rows: out.length - 1,
+    missing: missingList,
+    changed: changed,
+    message: '나이스 반별 시간표로 교사 시간표를 만들었습니다. (' + range.from + '~' + range.to + ', ' + (out.length - 1) + '칸)' +
+      (changed ? "\n\n⚠️ 시간표 변동 " + changed + "칸을 찾아 '" + TIMETABLE_CHANGE_SHEET_NAME + "' 시트에 적었습니다. 대시보드에 알림이 뜹니다." : '') +
+      (missingList.length ? "\n\n담당 교사가 없는 과목 " + missingList.length + '개: ' + missingList.slice(0, 15).join(', ') + (missingList.length > 15 ? ' 외' : '') + "\n→ '" + TEACHER_ASSIGN_SHEET_NAME + "' 시트에 추가하세요. ([배정표 틀 만들기]를 누르면 빠진 줄이 자동으로 들어갑니다)" : '')
+  };
+}
+
+function syncNeisTimetableScheduled() {
+  const now = new Date();
+  const day = Number(Utilities.formatDate(now, 'Asia/Seoul', 'u'));
+  const hour = Number(Utilities.formatDate(now, 'Asia/Seoul', 'H'));
+  // 평일 07~17시에만 실제로 받습니다(30분마다 깨어나지만 밤·주말에는 바로 끝냅니다).
+  if (day > 5 || hour < 7 || hour > 17) return { success: true, skipped: true };
+  try { if (String(readSiteConfig_().timetableSource || 'neis') !== 'neis') return { success: true, skipped: true }; } catch (e) {}
+  try { return syncNeisTimetable(); }
+  catch (e) {
+    PropertiesService.getScriptProperties().setProperty(NEIS_TT_LAST_SYNC_PROPERTY, Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm') + ' 실패: ' + errorMessage_(e));
+    return { success: false, error: errorMessage_(e) };
+  }
+}
+
+function hasNeisTimetableTrigger_() {
+  return ScriptApp.getProjectTriggers().some(function(t) { return t.getHandlerFunction() === NEIS_TT_TRIGGER_HANDLER; });
+}
+function removeNeisTimetableTriggers_() {
+  let n = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === NEIS_TT_TRIGGER_HANDLER) { ScriptApp.deleteTrigger(t); n += 1; } });
+  return n;
+}
+/** 평일 07~17시에 30분마다 나이스 시간표를 다시 받아 교사 시간표를 만듭니다. (예전 컴시간 30분 자동 업데이트 자리를 대신합니다) */
+function createNeisTimetableTriggers() {
+  const result = syncNeisTimetable();
+  ensureNeisTimetableTrigger_();
+  result.message += '\n\n평일 07~17시에 30분마다 자동으로 다시 받도록 켰습니다.';
+  return result;
+}
+function ensureNeisTimetableTrigger_() {
+  removeNeisTimetableTriggers_();
+  const offComcigan = removeTimetableTriggers_(); // 막혀 있는 컴시간 30분 자동 업데이트는 같은 시트를 쓰므로 끕니다.
+  ScriptApp.newTrigger(NEIS_TT_TRIGGER_HANDLER).timeBased().everyMinutes(30).create();
+  return offComcigan;
+}
+
+/* ---------------- 학교별 코드 목록 · 교사 시간표 출처 선택 (v20) ----------------
+ * '학교 코드 목록' 시트: 학교명·지역·나이스 코드·컴시간 학교코드를 학교마다 한 줄씩 모아 둡니다.
+ *  - 학교를 선택하거나 컴시간 코드를 저장할 때마다 자동으로 추가·갱신됩니다. 시트에 직접 적어 넣어도 됩니다.
+ *  - 학교를 고르면 이 목록에서 그 학교의 컴시간 코드를 찾아 함께 저장합니다.
+ * 교사 시간표 출처(timetableSource): 'neis'(나이스 자동) 또는 'comcigan'(컴시간 공식 화면을 그대로 보여 줌)
+ */
+const SCHOOL_REGISTRY_SHEET_NAME = '학교 코드 목록';
+const SCHOOL_REGISTRY_HEADER = ['학교명', '지역', '나이스 교육청코드', '나이스 학교코드', '컴시간 학교코드', '주소', '갱신일'];
+const SCHOOL_REGISTRY_SEED = [['기장중학교', '부산광역시', 'C10', '7211011', '75378', '부산광역시 기장군 기장읍 읍내로 120', '']];
+
+function schoolRegistrySheet_(ss) {
+  ss = ss || homeSpreadsheet_();
+  let sheet = ss.getSheetByName(SCHOOL_REGISTRY_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SCHOOL_REGISTRY_SHEET_NAME);
+    sheet.getRange(1, 1, 1, SCHOOL_REGISTRY_HEADER.length).setValues([SCHOOL_REGISTRY_HEADER]).setFontWeight('bold').setBackground('#e6efe7');
+    sheet.setFrozenRows(1);
+    sheet.getRange('D:E').setNumberFormat('@STRING@');
+    sheet.getRange(2, 1, SCHOOL_REGISTRY_SEED.length, SCHOOL_REGISTRY_HEADER.length).setValues(SCHOOL_REGISTRY_SEED);
+  }
+  return sheet;
+}
+
+function readSchoolRegistry_() {
+  try {
+    const sheet = schoolRegistrySheet_();
+    if (sheet.getLastRow() < 2) return [];
+    return sheet.getRange(2, 1, sheet.getLastRow() - 1, SCHOOL_REGISTRY_HEADER.length).getDisplayValues().map(function(r, i) {
+      return { row: i + 2, name: String(r[0] || '').trim(), region: String(r[1] || '').trim(), office: String(r[2] || '').trim().toUpperCase(), neis: String(r[3] || '').trim(), comcigan: String(r[4] || '').trim(), address: String(r[5] || '').trim() };
+    }).filter(function(x) { return x.name || x.neis; });
+  } catch (e) { return []; }
+}
+
+function findRegistryEntry_(neisSchoolCode, name, region) {
+  const list = readSchoolRegistry_();
+  if (neisSchoolCode) {
+    const hit = list.filter(function(x) { return x.neis === String(neisSchoolCode); })[0];
+    if (hit) return hit;
+  }
+  if (name) {
+    const same = list.filter(function(x) { return schoolNameKey_(x.name) === schoolNameKey_(name) && (!region || !x.region || x.region.indexOf(String(region).slice(0, 2)) >= 0 || String(region).indexOf(x.region.slice(0, 2)) >= 0); });
+    if (same.length === 1) return same[0];
+  }
+  return null;
+}
+
+/** 학교 한 줄을 추가하거나(없으면) 빈 칸만 채우고 바뀐 값을 갱신합니다. */
+function upsertSchoolRegistry_(entry) {
+  const sheet = schoolRegistrySheet_();
+  const found = findRegistryEntry_(entry.neis, entry.name, entry.region);
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  const row = [entry.name || '', entry.region || '', entry.office || '', entry.neis || '', entry.comcigan || '', entry.address || '', today];
+  if (found) {
+    const cur = sheet.getRange(found.row, 1, 1, SCHOOL_REGISTRY_HEADER.length).getDisplayValues()[0];
+    const merged = row.map(function(v, i) { return i === 6 ? today : (String(v || '') || cur[i]); });
+    sheet.getRange(found.row, 4, 1, 2).setNumberFormat('@STRING@');
+    sheet.getRange(found.row, 1, 1, merged.length).setValues([merged]);
+  } else {
+    const r = sheet.getLastRow() + 1;
+    sheet.getRange(r, 4, 1, 2).setNumberFormat('@STRING@');
+    sheet.getRange(r, 1, 1, row.length).setValues([row]);
+  }
+  invalidateSheetCache_([SCHOOL_REGISTRY_SHEET_NAME]);
+}
+
+function setTimetableSource_(source) {
+  const value = String(source || '').trim().toLowerCase();
+  if (['neis', 'comcigan'].indexOf(value) < 0) throw new Error("시간표 출처는 'neis' 또는 'comcigan'이어야 합니다.");
+  const config = readSiteConfig_();
+  config.sheetId = homeSpreadsheetId_();
+  config.timetableSource = value;
+  writeSiteConfigToSheet_(config);
+  invalidateSiteConfigCache_();
+  if (value === 'comcigan') {
+    // 컴시간 모드: 예전처럼 컴시간 학교코드로 30분마다 받아 오기를 시도합니다. (컴시간이 막아 둔 동안에는 실패하고, 기존 시간표 캐시는 그대로 둡니다)
+    removeNeisTimetableTriggers_();
+    removeTimetableTriggers_();
+    ScriptApp.newTrigger('syncTimetableCacheScheduled').timeBased().everyMinutes(30).create();
+    let note;
+    try { const r = syncTimetableCache(); note = '컴시간에서 시간표를 받았습니다. (' + (r.rows || 0) + '줄)'; }
+    catch (e) { note = '지금은 컴시간에서 받지 못했습니다: ' + errorMessage_(e) + '\n컴시간이 자동 수집을 막아 둔 상태라 그렇습니다. 나이스 자동으로 바꾸는 것을 권합니다.'; }
+    return { success: true, message: '교사 시간표 출처를 [컴시간]으로 바꿨습니다. 평일 07~17시에 30분마다 컴시간 학교코드(' + (config.schoolCode || '없음') + ')로 받기를 시도합니다.\n\n' + note };
+  }
+  let msg = '교사 시간표 출처를 [나이스 자동]으로 바꿨습니다.';
+  try { const t = syncNeisTimetable(); ensureNeisTimetableTrigger_(); msg += '\n\n' + t.message + '\n평일 07~17시에 30분마다 자동으로 갱신합니다.'; }
+  catch (e) { msg += '\n\n아직 시간표를 만들지 못했습니다: ' + errorMessage_(e); }
+  return { success: true, message: msg };
+}
+
+/* ---------------- 시간표 변동 알림 (v21) ----------------
+ * 나이스 시간표를 30분마다 받을 때, 오늘 이후 수업을 직전 시간표와 비교해 바뀐 칸을 '시간표 변동' 시트에 적습니다.
+ * 시간표 담당 선생님이 바뀐 수업을 이 시트에 직접 적어도 대시보드에 똑같이 '시간표 변동' 알림으로 보입니다.
+ * 열: 날짜 | 요일 | 교시 | 교사명 | 변경 전 | 변경 후 | 구분 | 감지시각 | 출처
+ */
+const TIMETABLE_CHANGE_SHEET_NAME = '시간표 변동';
+const TIMETABLE_CHANGE_HEADER = ['날짜', '요일', '교시', '교사명', '변경 전', '변경 후', '구분', '감지시각', '출처'];
+const TIMETABLE_CHANGE_KEEP_DAYS = 14;
+
+function timetableChangeSheet_(ss) {
+  let sheet = ss.getSheetByName(TIMETABLE_CHANGE_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(TIMETABLE_CHANGE_SHEET_NAME);
+    sheet.getRange(1, 1, 1, TIMETABLE_CHANGE_HEADER.length).setValues([TIMETABLE_CHANGE_HEADER]).setFontWeight('bold').setBackground('#fde8e8');
+    sheet.setFrozenRows(1);
+    sheet.getRange('A:A').setNumberFormat('@STRING@');
+  }
+  return sheet;
+}
+
+// 시간표 캐시 행들을 { '교사|날짜|교시': '1학년 2반 국어' } 로 바꿉니다. 오늘 이후 날짜만 봅니다.
+function timetableSlotsFromRows_(rows, todayIso) {
+  const out = {};
+  const days = { '월': 0, '화': 1, '수': 2, '목': 3, '금': 4 };
+  rows.forEach(function(r) {
+    const teacher = String(r[0] || '').trim(), day = String(r[3] || '').trim(), period = Number(r[4]);
+    const m = String(r[6] || '').match(/(\d{4})\D?(\d{2})\D?(\d{2})/);
+    if (!teacher || !(day in days) || !period || !m) return;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days[day]);
+    const iso = Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+    if (iso < todayIso) return;
+    const key = teacher + '|' + iso + '|' + period;
+    const label = String(r[1] || '') + ' ' + String(r[2] || '') + ' ' + String(r[5] || '');
+    out[key] = out[key] ? out[key] + ', ' + label.trim() : label.trim();
+  });
+  return out;
+}
+
+/** 직전 시간표(oldRows)와 새 시간표(newRows)를 비교해 바뀐 칸을 '시간표 변동' 시트에 더합니다. 바뀐 칸 수를 돌려줍니다. */
+function recordTimetableChanges_(ss, oldRows, newRows, tagged) {
+  const todayIso = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  if (!oldRows || oldRows.length < 2) oldRows = [newRows[0]]; // 처음 만들 때는 비교 대상이 없어 보강 표시만 적습니다.
+  // 직전 시간표가 다루던 날짜만 비교합니다(새로 열린 다음 주는 '변동'이 아니라 새 자료입니다).
+  const before = timetableSlotsFromRows_(oldRows.slice(1), todayIso);
+  const after = timetableSlotsFromRows_(newRows.slice(1), todayIso);
+  const coveredDates = {};
+  Object.keys(before).forEach(function(k) { coveredDates[k.split('|')[1]] = true; });
+  const keys = {};
+  Object.keys(before).concat(Object.keys(after)).forEach(function(k) { if (coveredDates[k.split('|')[1]]) keys[k] = true; });
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+  const changes = [];
+  Object.keys(keys).sort().forEach(function(k) {
+    const a = before[k] || '', b = after[k] || '';
+    if (a === b) return;
+    const parts = k.split('|');
+    const p = parts[1].split('-').map(Number);
+    const kind = !a ? '추가' : (!b ? '없어짐' : '변경');
+    changes.push([parts[1], weekdays[new Date(p[0], p[1] - 1, p[2]).getDay()], Number(parts[2]), parts[0], a || '(공강)', b || '(공강)', kind, stamp, '나이스 자동']);
+  });
+  // 나이스에 '[보강]'처럼 꼬리표가 붙은 수업은 직전과 같아도 항상 '보강'으로 알려 줍니다. (보강 교사는 나이스에 없습니다)
+  const changedKeys = {};
+  changes.forEach(function(c) { changedKeys[c[3] + '|' + c[0] + '|' + c[2]] = true; });
+  (tagged || []).forEach(function(t) {
+    if (t.date < todayIso) return;
+    const who = t.teacher || (t.grade + '학년 ' + t.cls + '반');
+    if (changedKeys[who + '|' + t.date + '|' + t.period]) return;
+    changes.push([t.date, t.day, t.period, who, t.grade + '학년 ' + t.cls + '반 ' + t.subject, t.tag + ' (담당 교사는 나이스에 없음)', t.tag, stamp, '나이스 자동']);
+  });
+  const sheet = timetableChangeSheet_(ss);
+  // 오래된 기록(14일 지난 것)은 정리하고, 같은 칸의 예전 자동 기록은 최신 것으로 바꿉니다.
+  const cutoff = Utilities.formatDate(new Date(Date.now() - TIMETABLE_CHANGE_KEEP_DAYS * 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
+  const width = TIMETABLE_CHANGE_HEADER.length;
+  const existing = sheet.getLastRow() >= 2 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues() : [];
+  const manualKeys = {};
+  existing.forEach(function(r) { if (String(r[8]) !== '나이스 자동' && String(r.join('')).trim()) manualKeys[r[3] + '|' + r[0] + '|' + r[2]] = true; });
+  // 담당 선생님이 직접 적은 칸은 그 기록이 우선입니다. 같은 칸의 나이스 자동 기록은 적지 않습니다.
+  for (let i = changes.length - 1; i >= 0; i--) {
+    if (manualKeys[changes[i][3] + '|' + changes[i][0] + '|' + changes[i][2]]) changes.splice(i, 1);
+  }
+  const newKeys = {};
+  changes.forEach(function(c) { newKeys[c[3] + '|' + c[0] + '|' + c[2]] = true; });
+  const kept = existing.filter(function(r) {
+    if (!String(r.join('')).trim()) return false;
+    if (String(r[0]) && String(r[0]) < cutoff) return false;
+    if (String(r[8]) === '나이스 자동' && (newKeys[r[3] + '|' + r[0] + '|' + r[2]] || manualKeys[r[3] + '|' + r[0] + '|' + r[2]])) return false;
+    return true;
+  });
+  const all = kept.concat(changes.map(function(c) { return c.map(String); }));
+  if (!changes.length && kept.length === existing.length) return 0;
+  if (existing.length) sheet.getRange(2, 1, existing.length, width).clearContent();
+  if (all.length) {
+    sheet.getRange(2, 1, all.length, 1).setNumberFormat('@STRING@');
+    sheet.getRange(2, 1, all.length, width).setValues(all);
+    sheet.getRange(2, 1, all.length, width).sort([{ column: 1, ascending: true }, { column: 3, ascending: true }]);
+  }
+  invalidateSheetCache_([TIMETABLE_CHANGE_SHEET_NAME]);
+  return changes.length;
+}
+
+/* ---------------- 시간표 변동 빠른 입력 (v23) ----------------
+ * 웹 대시보드의 [+ 변동 입력]에서 부릅니다. 마스터 또는 '시간표변동입력' 권한이 있는 교사만 쓸 수 있습니다.
+ * 요청: { action:'timetableChangeWrite', loginId, password, mode:'append'|'delete', entry:{date, period, teacher, before, after, kind} }
+ *  - append: 한 줄을 적습니다. 출처는 '직접 입력(이름)'입니다. 같은 칸(날짜·교시·교사)의 기존 기록은 새 기록으로 바꿉니다.
+ *  - delete: 직접 입력한 줄만 지웁니다(날짜·교시·교사로 찾음). 나이스 자동 기록은 다음 비교 때 다시 생기므로 지우지 않습니다.
+ * 응답에 시트 전체(rows)를 돌려줘 화면이 바로 다시 그립니다.
+ */
+const TIMETABLE_CHANGE_KINDS = ['보강', '교체', '시간 변경', '자습', '수업 없음', '추가', '기타'];
+
+function normalizeChangeEntry_(e) {
+  e = e || {};
+  const m = String(e.date || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) throw new Error('날짜를 YYYY-MM-DD 형식으로 넣어 주세요.');
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (d.getFullYear() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) throw new Error('없는 날짜입니다.');
+  const date = Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd');
+  const period = Number(e.period);
+  if (!Number.isInteger(period) || period < 1 || period > 10) throw new Error('교시는 1~10 사이 숫자로 넣어 주세요.');
+  const clean = function(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max); };
+  const teacher = clean(e.teacher, 30);
+  if (!teacher) throw new Error('교사명을 넣어 주세요.');
+  let kind = clean(e.kind, 10);
+  if (TIMETABLE_CHANGE_KINDS.indexOf(kind) < 0) kind = '기타';
+  const before = clean(e.before, 60) || '-';
+  const after = clean(e.after, 60) || (kind === '수업 없음' ? '(공강)' : '-');
+  if (/^[=+\-@]/.test(teacher) || /^[=+@]/.test(before) || /^[=+@]/.test(after)) throw new Error('맨 앞에 = + @ 기호는 쓸 수 없습니다.');
+  const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+  return { date: date, day: weekdays[d.getDay()], period: period, teacher: teacher, before: before, after: after, kind: kind };
+}
+
+function timetableChangeWrite_(request) {
+  const account = requirePermission_(request, 'ttchange');
+  const mode = String(request.mode || 'append');
+  if (['append', 'delete'].indexOf(mode) < 0) throw new Error('지원하지 않는 작업입니다.');
+  const entry = normalizeChangeEntry_(request.entry);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15 * 1000)) throw new Error('다른 저장 작업이 진행 중입니다. 잠시 후 다시 시도하세요.');
+  try {
+    const ss = openSpreadsheet_(configuredSpreadsheetId_());
+    const sheet = timetableChangeSheet_(ss);
+    const width = TIMETABLE_CHANGE_HEADER.length;
+    const last = sheet.getLastRow();
+    const rows = last >= 2 ? sheet.getRange(2, 1, last - 1, width).getDisplayValues() : [];
+    const key = entry.teacher + '|' + entry.date + '|' + entry.period;
+    const sameSlot = function(r) { return String(r[3]).trim() + '|' + String(r[0]).trim() + '|' + String(r[2]).trim() === key; };
+    let next;
+    if (mode === 'delete') {
+      next = rows.filter(function(r) { return !(sameSlot(r) && String(r[8]) !== '나이스 자동'); });
+      if (next.length === rows.length) throw new Error('지울 직접 입력 기록을 찾지 못했습니다. (나이스 자동 기록은 지울 수 없습니다)');
+    } else {
+      const stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+      next = rows.filter(function(r) { return String(r.join('')).trim() && !sameSlot(r); });
+      next.push([entry.date, entry.day, String(entry.period), entry.teacher, entry.before, entry.after, entry.kind, stamp, '직접 입력(' + (account.realName || account.loginId) + ')']);
+    }
+    if (rows.length) sheet.getRange(2, 1, rows.length, width).clearContent();
+    if (next.length) {
+      next.sort(function(a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : Number(a[2]) - Number(b[2]); });
+      sheet.getRange(2, 1, next.length, 1).setNumberFormat('@STRING@');
+      sheet.getRange(2, 1, next.length, width).setValues(next);
+    }
+    invalidateSheetCache_([TIMETABLE_CHANGE_SHEET_NAME]);
+    return json_({ success: true, mode: mode, rows: [TIMETABLE_CHANGE_HEADER].concat(next) });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ---------------- 처음 설정: 새 스프레드시트에 필요한 시트를 한 번에 만듭니다 ---------------- */
@@ -2633,6 +3786,10 @@ function setupAll(opts) {
     if (!had) made.push(x[0]);
   });
   ensure(TIMETABLE_SHEET_NAME, ['교사명', '학년', '반', '요일', '교시', '과목', '기간시작일', '교시시작', '교시종료']);
+  if (!ss.getSheetByName(TEACHER_ASSIGN_SHEET_NAME)) { teacherAssignSheet_(ss); made.push(TEACHER_ASSIGN_SHEET_NAME); }
+  if (!ss.getSheetByName(PERIOD_TIME_SHEET_NAME)) { periodTimes_(ss); made.push(PERIOD_TIME_SHEET_NAME); }
+  if (!ss.getSheetByName(TIMETABLE_CHANGE_SHEET_NAME)) { timetableChangeSheet_(ss); made.push(TIMETABLE_CHANGE_SHEET_NAME); }
+  if (!ss.getSheetByName(SCHOOL_REGISTRY_SHEET_NAME)) { schoolRegistrySheet_(ss); made.push(SCHOOL_REGISTRY_SHEET_NAME); }
   // 4) 명렬표
   [1, 2, 3].forEach(function(g) { ensure(rosterGradeSheetName_(g), ['학년', '반', '번호', '성명', '비고']); });
   ensure(ROSTER_ALL_SHEET_NAME, ['학년', '반', '번호', '성명', '비고']);
@@ -2641,14 +3798,8 @@ function setupAll(opts) {
   ensure(PROGRESS_SHEET_NAME, ['기록일', '교사아이디', '교사실명', '학년', '반', '교과', '진도내용', '비고', '기록ID']);
   ensure(ACTIVITY_SHEET_NAME, ['기록일', '교사아이디', '교사실명', '학년', '반', '번호', '활동내용', '비고', '기록ID']);
   try { hidePrivateRecordSheets(); } catch (e) {}
-  // 6) 시간표: 컴시간에서 바로 한 번 받아 오고, 30분 자동 업데이트를 켭니다. (대시보드 '오늘 내 시간표'에 필요)
-  let ttNote = '';
-  try {
-    const tt = createTimetableTrigger();
-    ttNote = '\n\n시간표 캐시를 받아 왔고 30분 자동 업데이트를 켰습니다.' + (tt && tt.rows ? ' (' + tt.rows + '줄)' : '');
-  } catch (e) {
-    ttNote = '\n\n시간표를 받아 오지 못했습니다: ' + errorMessage_(e) + "\n나중에 관리자 설정(웹앱 주소?page=setup)의 [시간표 캐시 지금 업데이트]를 누르세요.";
-  }
+  // 6) 시간표: 컴시간 자동 수집이 막혀(2026-12) 나이스 반별 시간표 + '교사 담당 배정' 시트로 만듭니다.
+  const ttNote = "\n\n교사 시간표: 관리자 콘솔 [학교·연동]에서 학교 선택·인증키 저장 후 [배정표 틀 만들기] → '" + TEACHER_ASSIGN_SHEET_NAME + "' 시트에 교사명 입력 → [교사 시간표 지금 만들기]를 누르세요.";
   // 기본으로 있던 빈 '시트1'은 정리합니다.
   ['시트1', 'Sheet1'].forEach(function(n) { const sh = ss.getSheetByName(n); if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
   invalidateSheetCache_(ss.getSheets().map(function(sh) { return sh.getName(); }));

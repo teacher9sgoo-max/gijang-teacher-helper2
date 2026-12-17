@@ -2113,7 +2113,11 @@ let ACTIVE_SHEET_ID = SHEET_ID;
 // dashboard-config.js에 window.GIJANG_WRITE_API_URL 값을 적어두면, 아래 하드코딩된 WRITE_API_URL보다
 // 그 값을 우선 사용합니다. 즉 앞으로 Apps Script 주소가 바뀌면, index.html을 다시 받을 필요 없이
 // dashboard-config.js 한 줄만 고쳐서 GitHub에 올리면 바로 반영됩니다.
-let ACTIVE_WRITE_API_URL = (typeof window!=='undefined' && window.GIJANG_WRITE_API_URL) ? String(window.GIJANG_WRITE_API_URL).trim().replace(/\/$/,'') : WRITE_API_URL;
+// 안내 문구가 그대로 남아 있는 등 /exec 주소 형식이 아니면 무시하고 기본 주소를 씁니다.
+const CONFIG_WRITE_API_URL_ = (typeof window!=='undefined' && window.GIJANG_WRITE_API_URL) ? String(window.GIJANG_WRITE_API_URL).trim().replace(/\/$/,'') : '';
+const CONFIG_WRITE_API_URL_VALID_ = /^https:\/\/script\.google\.com\/.+\/exec$/.test(CONFIG_WRITE_API_URL_);
+if(CONFIG_WRITE_API_URL_ && !CONFIG_WRITE_API_URL_VALID_ && typeof console!=='undefined')console.warn('dashboard-config.js의 GIJANG_WRITE_API_URL이 /exec 주소가 아닙니다. 웹앱 배포 주소를 넣어 주세요:',CONFIG_WRITE_API_URL_);
+let ACTIVE_WRITE_API_URL = CONFIG_WRITE_API_URL_VALID_ ? CONFIG_WRITE_API_URL_ : WRITE_API_URL;
 let ACTIVE_TIMETABLE_OFFICIAL_URL = 'http://comci.net:4082/th';
 let ACTIVE_WINDOWS_INSTALLER_URL = 'https://github.com/teacher9sgoo-max/gijang-teacher-helper/releases/latest';
 
@@ -4893,7 +4897,9 @@ const OFFICIAL_TIMETABLE_URL = 'http://comci.net:4082/th';
 function normalizeTeacherName(value){ return (value||'').toString().replace(/^\s*\d+\s*[-.)]?\s*/,'').replace(/[\s·ㆍ]/g,'').trim(); }
 function matchesMaskedTeacherName(realName, listedName){
   const real=normalizeTeacherName(realName), listed=normalizeTeacherName(listedName);
-  if(real.length<2 || listed.length<2 || !listed.includes('*')) return false;
+  if(real.length<2 || listed.length<2) return false;
+  // v19: 나이스+배정표로 만든 시간표는 실명이 그대로 들어 있습니다.
+  if(!listed.includes('*')) return real===listed;
   const star=listed.indexOf('*'), visiblePrefix=listed.slice(0,star), visibleSuffix=listed.slice(star+1);
   // 공식 교사명 `번호 이름*`에서는 마지막 별표가 가려진 마지막 글자이므로 공개 이름 앞부분이 실명 앞부분과 같으면 매칭합니다.
   if(star===listed.length-1) return real.length>visiblePrefix.length && real.startsWith(visiblePrefix);
@@ -5981,12 +5987,12 @@ async function shareGijangApp(){
     const data=sourceRows.length?sourceRows:rows;
     const find=function(label){return header.findIndex(function(h){return h.replace(/\s/g,'').includes(label);});};
     const idIndex=find('아이디');
-    const cal=find('학사일정수정'), notice=find('전달사항수정'), duty=find('급식당번수정'), nameIndex=find('교사실명');
+    const cal=find('학사일정수정'), notice=find('전달사항수정'), duty=find('급식당번수정'), ttc=find('시간표변동입력'), nameIndex=find('교사실명');
     teacherAccounts.forEach(function(account){
       const row=data.slice(1).find(function(item){return String(item[idIndex>=0?idIndex:header.findIndex(function(h){return /아이디|로그인/.test(h);})]||'').trim()===account.id;});
       if(!row)return;
       if(nameIndex>=0&&row[nameIndex])account.name=String(row[nameIndex]).trim();
-      account.permissions={calendar:account.role==='admin'||(cal>=0&&asBool(row[cal])),notice:account.role==='admin'||(notice>=0&&asBool(row[notice])),duty:account.role==='admin'||(duty>=0&&asBool(row[duty]))};
+      account.permissions={calendar:account.role==='admin'||(cal>=0&&asBool(row[cal])),notice:account.role==='admin'||(notice>=0&&asBool(row[notice])),duty:account.role==='admin'||(duty>=0&&asBool(row[duty])),ttchange:account.role==='admin'||(ttc>=0&&asBool(row[ttc]))};
     });
     if(typeof isMasterUser==='function' && isMasterUser()){
       updateMasterPermissionTab();
@@ -6043,7 +6049,7 @@ async function shareGijangApp(){
     }
     if(!document.getElementById('tab-permissions')){
       const section=document.createElement('section');section.className='tab';section.id='tab-permissions';
-      section.innerHTML='<div class="permissions-page-shell"><div class="section-title"><div><h2>교사 작성 및 접근 권한</h2><p>교사 계정을 확인하고, 교사별로 학사일정·담임교사 전달사항·조별 반복 급식 당번표의 작성 권한을 제어합니다.</p></div></div><div id="master-permissions-area"></div></div>';
+      section.innerHTML='<div class="permissions-page-shell"><div class="section-title"><div><h2>교사 작성 및 접근 권한</h2><p>교사 계정을 확인하고, 교사별로 학사일정·담임교사 전달사항·조별 반복 급식 당번표·시간표 변동의 작성 권한을 제어합니다.</p></div></div><div id="master-permissions-area"></div></div>';
       const modal=document.getElementById('day-modal');modal.parentNode.insertBefore(section,modal);
     }
   }
@@ -6101,7 +6107,7 @@ async function shareGijangApp(){
     const query=String(permissionSearchText||'').trim().toLowerCase();
     if(query)teachers=teachers.filter(function(a){return String(a.name||'').toLowerCase().includes(query)||String(a.id||'').toLowerCase().includes(query);});
     const total=(teacherAccounts||[]).filter(function(a){return a.role!=='admin';}).length;
-    root.innerHTML='<article class="card" style="margin-top:18px"><h3>교사별 수정 권한</h3><p class="progress-note">체크한 권한만 해당 교사에게 표시됩니다. 저장하면 `교사 권한 관리` 시트에 반영됩니다.</p><div class="permission-toolbar"><input id="permission-teacher-search" type="search" placeholder="교사 이름 또는 아이디 검색" value="'+escapeHtml(permissionSearchText)+'"><button class="btn '+(permissionListMode==='name'?'primary':'')+'" id="permission-sort-name" type="button">이름순 정렬</button><button class="btn '+(permissionListMode==='source'?'primary':'')+'" id="permission-sort-source" type="button">기존 방식 보기</button><button class="btn primary" id="permission-bulk-save" type="button">선택 교사 일괄 저장</button></div><div class="progress-note" style="margin:8px 0">표시 중: '+teachers.length+'명 / 전체 '+total+'명</div><div style="overflow:auto"><table class="permissions-table"><thead><tr><th><label><input type="checkbox" id="permission-select-all"> 전체 선택</label><br>교사</th><th>학사일정 추가</th><th>안내사항 추가</th><th>급식 당번 수정</th><th></th></tr></thead><tbody>'+(teachers.length?teachers.map(function(a,i){const q=a.permissions||{};return '<tr data-perm-id="'+escapeHtml(a.id)+'"><td><input type="checkbox" data-perm-select> <b>'+escapeHtml(a.name||a.id)+'</b><br><small>'+escapeHtml(a.id)+'</small></td><td><input type="checkbox" data-perm="calendar" '+(q.calendar?'checked':'')+'></td><td><input type="checkbox" data-perm="notice" '+(q.notice?'checked':'')+'></td><td><input type="checkbox" data-perm="duty" '+(q.duty?'checked':'')+'></td><td><button class="btn" data-save-perm="'+i+'" type="button">저장</button></td></tr>';}).join(''):'<tr><td colspan="5" class="progress-note">검색 결과가 없습니다.</td></tr>')+'</tbody></table></div><div id="permissions-status" class="settings-message"></div></article>';
+    root.innerHTML='<article class="card" style="margin-top:18px"><h3>교사별 수정 권한</h3><p class="progress-note">체크한 권한만 해당 교사에게 표시됩니다. 저장하면 `교사 권한 관리` 시트에 반영됩니다.</p><div class="permission-toolbar"><input id="permission-teacher-search" type="search" placeholder="교사 이름 또는 아이디 검색" value="'+escapeHtml(permissionSearchText)+'"><button class="btn '+(permissionListMode==='name'?'primary':'')+'" id="permission-sort-name" type="button">이름순 정렬</button><button class="btn '+(permissionListMode==='source'?'primary':'')+'" id="permission-sort-source" type="button">기존 방식 보기</button><button class="btn primary" id="permission-bulk-save" type="button">선택 교사 일괄 저장</button></div><div class="progress-note" style="margin:8px 0">표시 중: '+teachers.length+'명 / 전체 '+total+'명</div><div style="overflow:auto"><table class="permissions-table"><thead><tr><th><label><input type="checkbox" id="permission-select-all"> 전체 선택</label><br>교사</th><th>학사일정 추가</th><th>안내사항 추가</th><th>급식 당번 수정</th><th>시간표 변동 입력</th><th></th></tr></thead><tbody>'+(teachers.length?teachers.map(function(a,i){const q=a.permissions||{};return '<tr data-perm-id="'+escapeHtml(a.id)+'"><td><input type="checkbox" data-perm-select> <b>'+escapeHtml(a.name||a.id)+'</b><br><small>'+escapeHtml(a.id)+'</small></td><td><input type="checkbox" data-perm="calendar" '+(q.calendar?'checked':'')+'></td><td><input type="checkbox" data-perm="notice" '+(q.notice?'checked':'')+'></td><td><input type="checkbox" data-perm="duty" '+(q.duty?'checked':'')+'></td><td><input type="checkbox" data-perm="ttchange" '+(q.ttchange?'checked':'')+'></td><td><button class="btn" data-save-perm="'+i+'" type="button">저장</button></td></tr>';}).join(''):'<tr><td colspan="6" class="progress-note">검색 결과가 없습니다.</td></tr>')+'</tbody></table></div><div id="permissions-status" class="settings-message"></div></article>';
     const search=root.querySelector('#permission-teacher-search');if(search){let composing=false,timer=null;search.addEventListener('compositionstart',function(){composing=true;});search.addEventListener('compositionend',function(){composing=false;permissionSearchText=search.value;renderMasterPermissions();});search.addEventListener('input',function(){permissionSearchText=search.value;if(composing)return;clearTimeout(timer);timer=setTimeout(function(){renderMasterPermissions();},180);});}
     root.querySelector('#permission-sort-name')?.addEventListener('click',function(){permissionListMode='name';renderMasterPermissions();});
     root.querySelector('#permission-sort-source')?.addEventListener('click',function(){permissionListMode='source';renderMasterPermissions();});
@@ -6613,7 +6619,7 @@ async function shareGijangApp(){
     var body=$('v4-tt-body');if(!body)return;
     var tt=myTimetableToday();
     if(!tt){body.innerHTML='<div class="v4-empty">시간표를 불러오는 중입니다...</div>';return;}
-    if(tt.empty){body.innerHTML='<div class="v4-empty">시간표 캐시에 자료가 없습니다.<br>스프레드시트 메뉴 <b>🗓️ 시간표 관리 → 시간표 캐시 지금 업데이트</b>를 한 번 실행하면 표시됩니다.</div>';return;}
+    if(tt.empty){body.innerHTML='<div class="v4-empty">시간표 캐시에 자료가 없습니다.<br>마스터가 <b>⚙️ 사이트 설정 → 학교·연동 → 교사 시간표</b>를 한 번 만들면 이후 30분마다 자동으로 채워집니다.</div>';return;}
     if(!tt.name){body.innerHTML='<div class="v4-empty">현재 기간 시간표에서 내 이름을 찾지 못했습니다.<br>교사 시간표 메뉴에서 직접 선택할 수 있습니다.</div>';return;}
     if(tt.weekend){body.innerHTML='<div class="v4-empty">오늘은 수업이 없는 날입니다.</div>';return;}
     var ci=currentPeriodIndex(tt.rows);
@@ -7669,29 +7675,513 @@ async function shareGijangApp(){
   function card(){
     var root=$('site-config-content');if(!root||!isMaster()||$('v15-admin-card'))return;
     var c=document.createElement('article');c.className='card site-config-card';c.id='v15-admin-card';c.style.cssText='display:block;margin-top:16px';
+    var GROUPS=[
+      ['📄 시트 준비','처음 설정하거나 시트가 빠졌을 때 씁니다. 이미 있는 시트와 내용은 건드리지 않습니다.',['setup','editTrigger',['hidePrivate','🔒 개인 기록 시트 숨기기']]],
+      ['🗓️ 교사 시간표','출처(나이스 자동/컴시간)는 [학교·연동] 메뉴에서 고릅니다. 평일 07~17시에 30분마다 저절로 갱신됩니다.',[['assignTemplate','① 배정표 틀 만들기'],['neisTtSync','🔄 교사 시간표 지금 만들기'],['neisTtOn','⏱️ 30분 자동 켜기'],['neisTtOff','⏹️ 자동 끄기']]],
+      ['🍱 급식 조별 당번','조별 반복 당번표를 만들고, 이번 주가 몇 조인지 갱신합니다.',['dutyCreate','dutyUpdate']],
+      ['👥 명렬·권한','계정을 추가·삭제한 뒤에는 권한 시트를 동기화하세요.',['permSync','rosterRebuild']]
+    ];
+    var label={};TOOLS.forEach(function(t){label[t[0]]=t[1];});
+    var box='border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:12px 14px;background:var(--surface-2,#fafbfa)';
     c.innerHTML='<h3 style="margin:0 0 6px;font-size:16px">🧰 관리 도구</h3>'+
-      '<p style="margin:0 0 12px;color:#596a5d;font-size:13px;line-height:1.6">예전 스프레드시트 메뉴 기능입니다. 다른 스프레드시트로 바꾸려면 위 <b>스프레드시트</b> 칸에 새 주소를 넣고 저장하세요. 필요한 시트를 자동으로 만들고 지금 계정을 복사합니다. 새 스프레드시트를 만들어 연결하려면 <a id="v15-setup-link" target="_blank" rel="noopener">관리자 설정 화면</a>을 여세요.</p>'+
-      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+TOOLS.map(function(t){return '<button type="button" class="btn" data-v15-tool="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div>'+
+      '<p style="margin:0 0 12px;color:#596a5d;font-size:13px;line-height:1.6">예전 스프레드시트 메뉴 기능입니다. 다른 스프레드시트로 바꾸려면 [주소·연결] 메뉴의 <b>스프레드시트</b> 칸에 새 주소를 넣고 저장하세요. 새 스프레드시트를 만들어 연결하려면 <a id="v15-setup-link" target="_blank" rel="noopener">관리자 설정 화면</a>을 여세요.</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">'+GROUPS.map(function(g){
+        return '<div style="'+box+'"><b style="font-size:14px">'+g[0]+'</b><p style="margin:4px 0 10px;color:#6b7280;font-size:12px;line-height:1.5">'+g[1]+'</p><div style="display:flex;flex-wrap:wrap;gap:6px">'+
+          g[2].map(function(t){var id=Array.isArray(t)?t[0]:t,tx=Array.isArray(t)?t[1]:label[id];return '<button type="button" class="btn" data-v15-tool="'+id+'">'+tx+'</button>';}).join('')+'</div></div>';
+      }).join('')+'</div>'+
       '<div id="v15-admin-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div>';
     root.appendChild(c);
     var link=$('v15-setup-link');var u=serverUrl();if(u)link.href=u+(u.indexOf('?')>=0?'&':'?')+'page=setup';
     c.querySelectorAll('[data-v15-tool]').forEach(function(b){b.addEventListener('click',function(){run(b.getAttribute('data-v15-tool'),b);});});
+    neisCard(root);
   }
-  function run(tool,btn){
-    var st=$('v15-admin-status'),all=document.querySelectorAll('[data-v15-tool]');
+  /* v16: 나이스 학사일정 자동 받아오기 */
+  var NEIS_TOOLS=[['neisSync','📅 지금 받아오기'],['neisOn','⏱️ 매일 자동 업데이트 켜기'],['neisOff','⏹️ 자동 업데이트 끄기']];
+  function neisCard(root){
+    if($('v16-neis-card'))return;
+    var c=document.createElement('article');c.className='card site-config-card';c.id='v16-neis-card';c.style.cssText='display:block;margin-top:16px';
+    var inp='flex:1;min-width:220px;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;font-size:13px';
+    c.innerHTML='<h3 style="margin:0 0 6px;font-size:16px">🏫 학교 선택 · 나이스 학사일정</h3>'+
+      '<p style="margin:0 0 12px;color:#596a5d;font-size:13px;line-height:1.6">학교 이름으로 검색해 고르면 나이스 학교코드가 저장됩니다. 나이스에 등록된 학교 학사일정을 \'학사일정\' 시트로 받아 옵니다. 직접 입력한 일정은 그대로 두고, 나이스에서 온 일정(출처: 나이스)만 새로 바꿉니다. 인증키는 <a href="https://open.neis.go.kr" target="_blank" rel="noopener">나이스 교육정보 개방포털</a>에서 무료로 받습니다.</p>'+
+      '<div id="v16-neis-info" style="font-size:13px;color:#374151;margin:0 0 10px">불러오는 중...</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><input id="v16-neis-school" style="'+inp+'" placeholder="학교 이름 (예: 기장중)"><button type="button" class="btn" data-v16-neis="schoolSearch">학교 검색</button></div>'+
+      '<div id="v17-school-results" style="margin:0 0 10px"></div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><button type="button" class="btn" data-v16-neis="schoolInfoSync">🏫 학교 정보 다시 받기</button></div>'+
+      '<div id="v17-school-info" style="display:none;font-size:13px;line-height:1.7;background:#f6f8f6;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;margin:0 0 10px"></div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><input id="v16-neis-key" type="password" autocomplete="off" style="'+inp+'" placeholder="나이스 Open API 인증키"><button type="button" class="btn" data-v16-neis="neisKey">인증키 저장</button></div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+NEIS_TOOLS.map(function(t){return '<button type="button" class="btn" data-v16-neis="'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div>'+
+      '<div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border,#e5e7eb)"><b style="font-size:14px">🗓️ 교사 시간표 자동 업데이트</b>'+
+      '<p style="margin:4px 0 8px;color:#596a5d;font-size:13px;line-height:1.6">시간표를 어디서 받을지 고르세요.</p>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"><button type="button" class="btn" data-v16-neis="ttSource" data-src="comcigan">🟢 컴시간 (실시간·권장)</button><button type="button" class="btn" data-v16-neis="ttSource" data-src="neis">나이스 (보조)</button></div>'+
+      '<div id="v19-tt-info" style="font-size:13px;color:#374151;margin:0 0 8px"></div>'+
+      // 컴시간(실시간) 영역
+      '<div id="v23-tt-comci" style="display:none;background:#f1f8f3;border:1px solid #cfe6d6;border-radius:10px;padding:10px 12px;margin:0 0 8px">'+
+        '<p style="margin:0 0 8px;color:#2f5d43;font-size:12.5px;line-height:1.6">컴시간 알리미에서 교사 시간표를 <b>바로</b> 받아옵니다. 학교에서 컴시간에 반영하면 보통 몇 분~수십 분 안에 여기 반영됩니다. 컴시간은 서버 주소를 수시로 바꾸므로, 안 될 때는 <b>[연결 진단]</b>으로 어디서 막혔는지 확인하세요.</p>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn primary" data-v16-neis="ttSync">🔄 지금 받기</button><button type="button" class="btn" data-v16-neis="ttOn">⏱️ 평일 자동 켜기</button><button type="button" class="btn" data-v16-neis="ttOff">⏹️ 끄기</button><button type="button" class="btn" data-v16-neis="comciganDiagnose">🔧 연결 진단</button></div>'+
+        '<div id="v23-diag" style="display:none;font-size:12px;line-height:1.6;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-top:8px;white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace"></div>'+
+      '</div>'+
+      // 나이스(보조) 영역
+      '<div id="v23-tt-neis" style="display:none">'+
+        '<p style="margin:0 0 8px;color:#596a5d;font-size:12.5px;line-height:1.6">나이스 반별 시간표 + <b>\'교사 담당 배정\'</b> 시트로 만듭니다. 처음 한 번 ① 배정표 틀 → ② 교사명 채우기 → ③ 지금 만들기. <b>나이스는 하루 한 번(아침) 갱신이라 당일 변경은 다음 날 반영</b>됩니다. 급한 변경은 대시보드 <b>[+ 변동 입력]</b>으로 적으세요.</p>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn" data-v16-neis="assignTemplate">① 배정표 틀 만들기</button><button type="button" class="btn primary" data-v16-neis="neisTtSync">③ 교사 시간표 지금 만들기</button><button type="button" class="btn" data-v16-neis="neisTtOn">⏱️ 평일 자동 켜기</button><button type="button" class="btn" data-v16-neis="neisTtOff">⏹️ 끄기</button></div>'+
+      '</div></div>'+
+      '<div id="v16-neis-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div>';
+    root.appendChild(c);
+    c.querySelectorAll('[data-v16-neis]').forEach(function(b){b.addEventListener('click',function(){
+      var t=b.getAttribute('data-v16-neis'),args={},st=$('v16-neis-status');
+      if(t==='schoolSearch'){args.keyword=$('v16-neis-school').value.trim();if(!args.keyword){st.className='settings-message err';st.textContent='학교 이름을 넣어 주세요.';return;}}
+      if(t==='ttSource'){args.source=b.getAttribute('data-src');if(!confirm(args.source==='comcigan'?'교사 시간표를 컴시간(실시간)에서 받을까요?':'교사 시간표를 나이스(보조)로 받을까요?'))return;}
+      if(t==='comciganDiagnose'){runComciganDiagnose(b);return;}
+      if(t==='neisKey'){args.key=$('v16-neis-key').value.trim();if(!args.key){st.className='settings-message err';st.textContent='인증키를 넣어 주세요.';return;}}
+      call(t,args,b,'v16-neis-status','[data-v16-neis]').then(function(d){
+        if(t==='neisKey')$('v16-neis-key').value='';
+        if(t==='schoolSearch')showSchools(d&&d.schools||[]);
+        if(d&&d.success&&(t==='schoolSelect'||t==='schoolInfoSync')){schoolInfo();}
+        if(d&&d.success&&(t==='neisSync'||t==='neisOn'||t==='neisTtSync'||t==='neisTtOn'||t==='ttSync'||t==='ttOn'||t==='ttSource'||t==='neisKey')&&typeof loadAll==='function'){try{loadAll();}catch(e){}}
+        neisInfo();
+      });
+    });});
+    neisInfo();schoolInfo();
+  }
+  function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+  function showSchools(list){
+    var box=$('v17-school-results');if(!box)return;
+    box.innerHTML=list.map(function(sc,i){
+      return '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #e5e7eb"><div style="flex:1;font-size:13px;line-height:1.5"><b>'+escHtml(sc.name)+'</b> <span style="color:#596a5d">'+escHtml(sc.region)+'</span><br><span style="color:#6b7280">나이스 '+(sc.neisSchoolCode?escHtml(sc.neisOfficeCode+'/'+sc.neisSchoolCode):'없음')+(sc.address?' · '+escHtml(sc.address):'')+'</span></div><button type="button" class="btn" data-v17-pick="'+i+'">선택</button></div>';
+    }).join('');
+    box.querySelectorAll('[data-v17-pick]').forEach(function(b){b.addEventListener('click',function(){
+      var sc=list[Number(b.getAttribute('data-v17-pick'))];if(!sc)return;
+      if(!confirm("'"+sc.name+"' ("+sc.region+")을(를) 우리 학교로 저장할까요?\n교사 시간표와 학사일정을 이 학교 기준으로 받아 옵니다."))return;
+      call('schoolSelect',sc,b,'v16-neis-status','[data-v16-neis],[data-v17-pick]').then(function(d){if(d&&d.success){box.innerHTML='';neisInfo();schoolInfo();}});
+    });});
+  }
+  function schoolInfo(){
+    var el=$('v17-school-info');if(!el)return;
+    post({action:'adminTool',tool:'schoolInfo',loginId:currentAccountId,password:currentLoginPassword}).then(function(d){
+      var i=d&&d.success&&d.info||{};if(!i['학교명']){el.style.display='none';return;}
+      var hp=String(i['홈페이지']||'');var hpLink=/^https?:\/\//i.test(hp)?'<a href="'+escHtml(hp)+'" target="_blank" rel="noopener">'+escHtml(hp)+'</a>':escHtml(hp);
+      el.innerHTML='<b>'+escHtml(i['학교명'])+'</b> '+escHtml(i['설립 구분']||'')+' '+escHtml(i['학교 종류']||'')+' · '+escHtml(i['관할 교육지원청']||i['시도교육청']||'')+'<br>'+
+        '주소: '+escHtml((i['우편번호']?'('+i['우편번호']+') ':'')+(i['주소']||'')+(i['상세주소']?' '+i['상세주소']:''))+'<br>'+
+        '전화: '+escHtml(i['전화번호']||'-')+' · 팩스: '+escHtml(i['팩스번호']||'-')+'<br>홈페이지: '+hpLink+'<br>'+
+        '<span style="color:#6b7280">개교기념일 '+escHtml(i['개교기념일']||'-')+' · 나이스 '+escHtml((i['나이스 시도교육청코드']||'')+'/'+(i['나이스 학교코드']||''))+' · 받아 온 시각 '+escHtml(i['받아 온 시각']||'')+'</span>';
+      el.style.display='block';
+    }).catch(function(){el.style.display='none';});
+  }
+  function runComciganDiagnose(btn){
+    var box=$('v23-diag');if(!box)return;box.style.display='block';box.textContent='컴시간 연결을 진단하는 중입니다... (10초쯤 걸릴 수 있어요)';
+    var all=document.querySelectorAll('[data-v16-neis]');all.forEach(function(b){b.disabled=true;});
+    post({action:'adminTool',tool:'comciganDiagnose',loginId:currentAccountId,password:currentLoginPassword}).then(function(d){
+      all.forEach(function(b){b.disabled=false;});
+      if(!d){box.textContent='응답이 없습니다. 최신 code.js(v23)로 배포했는지 확인하세요.';return;}
+      var L=[];
+      L.push((d.success?'✅ 정상':'❌ 문제 있음')+'  (학교코드 '+(d.schoolCode||'-')+')');
+      if(d.verdict)L.push('• '+d.verdict);
+      if(d.error)L.push('• 오류: '+d.error);
+      if(d.hint)L.push('• '+d.hint);
+      if(d.route)L.push('• 찾은 주소: '+d.route.baseUrl+d.route.ttRoute+'  (sc0='+d.route.sc0+', sc2='+d.route.sc2+')');
+      if(Array.isArray(d.steps)&&d.steps.length){L.push('— 단계 —');d.steps.forEach(function(s){L.push('   '+JSON.stringify(s));});}
+      if(d.startDate)L.push('• 컴시간 주차 시작일: '+d.startDate);
+      if(d.teacherCount!=null)L.push('• 원본 교사 수: '+d.teacherCount);
+      if(d.parsedRows!=null)L.push('• 만든 시간표 줄: '+d.parsedRows+(d.sampleRow?'  예) '+d.sampleRow.slice(0,6).join(' / '):''));
+      if(d.dataKeys&&d.dataKeys.length)L.push('• 받은 자료 키: '+d.dataKeys.join(', '));
+      if(d.keyShapes&&(!d.parsedRows)){L.push('— 자료 키 모양(교사표 키가 바뀌었는지 확인) —');d.keyShapes.forEach(function(k){L.push('   '+k.key+': '+k.shape);});}
+      box.textContent=L.join('\n');
+    }).catch(function(e){all.forEach(function(b){b.disabled=false;});box.textContent='진단 실패: '+((e&&e.message)||e);});
+  }
+  function neisInfo(){
+    var el=$('v16-neis-info');if(!el)return;
+    post({action:'adminTool',tool:'neisStatus',loginId:currentAccountId,password:currentLoginPassword}).then(function(d){
+      if(!d||!d.success){el.textContent='상태를 불러오지 못했습니다. 최신 code.js(v16)로 배포했는지 확인하세요.';return;}
+      el.textContent='학교: '+(d.schoolName?d.schoolName+' (나이스 '+d.officeCode+'/'+d.schoolCode+')':'아직 정하지 않음')+' · 인증키: '+(d.hasKey?'저장됨':'없음')+' · 매일 자동 업데이트: '+(d.trigger?'켜짐':'꺼짐')+(d.lastSync?' · 마지막: '+d.lastSync:'');
+      var src=d.timetableSource==='comcigan'?'comcigan':'neis';
+      document.querySelectorAll('[data-v16-neis="ttSource"]').forEach(function(x){x.classList.toggle('primary',x.getAttribute('data-src')===src);});
+      var cm=$('v23-tt-comci'),ne=$('v23-tt-neis');if(cm)cm.style.display=src==='comcigan'?'block':'none';if(ne)ne.style.display=src==='neis'?'block':'none';
+      var fail=/실패/.test(d.ttLastSync||'');
+      var ti=$('v19-tt-info');if(ti)ti.textContent='현재 출처: '+(src==='comcigan'?'컴시간(실시간)':'나이스(보조)')+' · 평일 30분 자동: '+(d.ttTrigger?'켜짐':'꺼짐')+(fail?' · ⚠️ 마지막 실패 — [연결 진단]을 눌러 보세요':(d.ttLastSync?' · 마지막: '+d.ttLastSync:''));
+      var si=$('v16-neis-school');if(si&&!si.value&&d.schoolName)si.placeholder=d.schoolName+' (다른 학교로 바꾸려면 입력)';
+    }).catch(function(){el.textContent='상태를 불러오지 못했습니다.';});
+  }
+  function post(body){
+    return fetch(serverUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});
+  }
+  function call(tool,args,btn,statusId,selector){
+    var st=$(statusId),all=document.querySelectorAll(selector);
     all.forEach(function(b){b.disabled=true;});st.className='settings-message';st.textContent=btn.textContent+' 실행 중입니다...';
-    fetch(serverUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminTool',tool:tool,loginId:currentAccountId,password:currentLoginPassword})})
-      .then(function(r){return r.json();}).then(function(d){
-        if(!d||!d.success)throw new Error(d&&d.error||'실패했습니다. 최신 code.js로 배포했는지 확인하세요.');
-        st.className='settings-message ok';st.textContent=d.message||'완료했습니다.';
-      }).catch(function(e){st.className='settings-message err';st.textContent=(e&&e.message)||String(e);})
-      .then(function(){all.forEach(function(b){b.disabled=false;});});
+    return post({action:'adminTool',tool:tool,args:args||{},loginId:currentAccountId,password:currentLoginPassword})
+      .then(function(d){
+        if(!d||(!d.success&&!d.message))throw new Error(d&&d.error||'실패했습니다. 최신 code.js로 배포했는지 확인하세요.');
+        st.className='settings-message '+(d.success?'ok':'err');st.textContent=d.message||'완료했습니다.';return d;
+      }).catch(function(e){st.className='settings-message err';st.textContent=(e&&e.message)||String(e);return null;})
+      .then(function(d){all.forEach(function(b){b.disabled=false;});return d;});
   }
+  function run(tool,btn){ return call(tool,{},btn,'v15-admin-status','[data-v15-tool]'); }
   function tick(){try{card();}catch(e){}}
   var mo=null;
   function watch(){var root=$('site-config-content');if(root&&!mo&&window.MutationObserver){mo=new MutationObserver(tick);mo.observe(root,{childList:true});}tick();}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch);else watch();
   setInterval(watch,3000);
+})();
+</script>
+<script id="v21-timetable-changes">
+/* ===== v21: 시간표 변동 알림 =====
+   '시간표 변동' 시트(나이스 자동 비교 + 담당자 직접 입력)를 읽어 대시보드 맨 위에 눈에 띄게 보여 줍니다. 내 수업은 빨간색으로 강조합니다. */
+(function(){
+  'use strict';
+  var SHEET='시간표 변동';
+  try{ if(typeof PUBLIC_SHEETS!=='undefined' && PUBLIC_SHEETS.indexOf(SHEET)<0) PUBLIC_SHEETS.push(SHEET); }catch(e){}
+  var changes=[];
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function todayIso(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function isoOf(v){var m=String(v||'').match(/(\d{4})\D*(\d{1,2})\D*(\d{1,2})/);return m?m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2):'';}
+  function me(){try{return String(currentUser||'').trim();}catch(e){return '';}}
+  function isMine(name){
+    var u=me();if(!u||!name)return false;
+    try{ if(typeof matchesMaskedTeacherName==='function' && matchesMaskedTeacherName(u,name)) return true; }catch(e){}
+    try{ if(typeof normalizeTeacherName==='function') return normalizeTeacherName(u)===normalizeTeacherName(name); }catch(e){}
+    return u===String(name).trim();
+  }
+  function parse(rows){
+    if(!Array.isArray(rows)||rows.length<2)return [];
+    var t=todayIso();
+    var list=rows.slice(1).map(function(r){var src=String(r[8]||'');return {date:isoOf(r[0]),day:String(r[1]||''),period:String(r[2]||'').trim(),teacher:String(r[3]||'').trim(),before:String(r[4]||''),after:String(r[5]||''),kind:String(r[6]||'변경'),at:String(r[7]||''),src:src,manual:src!=='나이스 자동'};})
+      .filter(function(c){return c.date&&c.date>=t&&(c.teacher||c.after||c.before);});
+    // v23: 같은 칸(날짜·교시·교사)에 직접 입력 기록이 있으면 나이스 자동 기록은 숨깁니다.
+    var manualKeys={};list.forEach(function(c){if(c.manual)manualKeys[c.teacher+'|'+c.date+'|'+c.period]=1;});
+    return list.filter(function(c){return c.manual||!manualKeys[c.teacher+'|'+c.date+'|'+c.period];})
+      .sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(Number(a.period)||0)-(Number(b.period)||0);});
+  }
+  function label(c){
+    var d=c.date.slice(5).replace('-','/'),t=todayIso();
+    return (c.date===t?'<b>오늘</b>':d+'('+esc(c.day)+')')+' '+esc(c.period)+'교시';
+  }
+  function line(c,mine){
+    return '<li class="'+(mine?'mine':'')+'"><span class="when">'+label(c)+'</span><span class="who">'+esc(c.teacher||'전체')+'</span><span class="what">'+esc(c.before||'-')+' <b>→</b> '+esc(c.after||'-')+'</span><span class="kind k-'+esc(c.kind)+'">'+esc(c.kind)+(c.manual?' · 직접':'')+'</span>'+(c.manual&&window.v23CanEditChanges&&window.v23CanEditChanges()?'<button type="button" class="v23-del" title="이 기록 지우기" data-v23-del="'+esc(c.date+'|'+c.period+'|'+c.teacher)+'">✕</button>':'')+'</li>';
+  }
+  var CSS='#v21-tt-alert{margin:0 0 14px;border:2px solid #f2a3a3;background:linear-gradient(0deg,#fff,#fff5f5);border-radius:16px;padding:14px 18px;box-shadow:0 8px 20px rgba(214,69,69,.10)}'+
+    '#v21-tt-alert .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#v21-tt-alert .hd b.t{font-size:16px;color:#b42318}#v21-tt-alert .hd .cnt{font-size:12px;background:#d64545;color:#fff;border-radius:999px;padding:2px 9px}#v21-tt-alert .hd .mine-cnt{font-size:12px;background:#fff;border:1px solid #d64545;color:#b42318;border-radius:999px;padding:2px 9px}'+
+    '#v21-tt-alert .hd button{margin-left:auto;border:0;background:none;color:#b42318;font-size:12.5px;cursor:pointer;text-decoration:underline}'+
+    '#v21-tt-alert ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}#v21-tt-alert li{display:grid;grid-template-columns:120px 90px 1fr auto auto;gap:10px;align-items:center;font-size:13px;padding:7px 10px;border-radius:10px;background:#fff;border:1px solid #f3d0d0;color:#374151}'+
+    '#v21-tt-alert li.mine{background:#fde8e8;border-color:#d64545;font-weight:600}#v21-tt-alert li .kind{font-size:11px;border-radius:999px;padding:2px 8px;background:#f3f4f6;color:#6b7280}#v21-tt-alert li .k-추가{background:#e6f6ee;color:#17784f}#v21-tt-alert li .k-없어짐{background:#fff5d9;color:#8a6100}#v21-tt-alert li .k-변경{background:#fde8e8;color:#a52a2a}#v21-tt-alert li .k-보강{background:#e8efff;color:#1d4ed8}'+
+    '#v21-tt-alert .more{display:none}#v21-tt-alert.open .more{display:grid}#v21-tt-alert .note{font-size:11.5px;color:#9b6b6b;margin-top:8px}'+
+    '@media(max-width:700px){#v21-tt-alert li{grid-template-columns:1fr auto}#v21-tt-alert li .who,#v21-tt-alert li .what{grid-column:1/-1}}'+
+    'nav.tabs button[data-tab="dashboard"].v21-dot::after,nav.tabs button[data-tab="teacher-timetable"].v21-dot::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#d64545;margin-left:6px;vertical-align:middle}';
+  function render(){
+    var tab=document.getElementById('tab-dashboard');if(!tab)return;
+    if(!document.getElementById('v21-css')){var st=document.createElement('style');st.id='v21-css';st.textContent=CSS;document.head.appendChild(st);}
+    var box=document.getElementById('v21-tt-alert');
+    var canEdit=!!(window.v23CanEditChanges&&window.v23CanEditChanges());
+    var addBtn=canEdit?'<button type="button" class="v23-add" data-v23-add="1">+ 변동 입력</button>':'';
+    if(!changes.length){
+      markTabs(false);
+      if(!canEdit){if(box)box.remove();return;}
+      // 입력 권한이 있으면 변동이 없어도 작은 입력 줄을 남겨 둡니다.
+      if(!box){box=document.createElement('div');box.id='v21-tt-alert';tab.insertBefore(box,tab.firstChild);}
+      box.className='v23-empty';box.innerHTML='<div class="hd"><span style="font-size:16px">🗓️</span><span class="t0">오늘 이후 시간표 변동이 없습니다.</span>'+addBtn+'</div>';
+      return;
+    }
+    if(!box){box=document.createElement('div');box.id='v21-tt-alert';tab.insertBefore(box,tab.firstChild);}
+    box.classList.remove('v23-empty');
+    var mine=changes.filter(function(c){return isMine(c.teacher);}),others=changes.filter(function(c){return !isMine(c.teacher);});
+    var head='<div class="hd"><span style="font-size:20px">⚠️</span><b class="t">시간표 변동이 있습니다</b><span class="cnt">'+changes.length+'건</span>'+(mine.length?'<span class="mine-cnt">내 수업 '+mine.length+'건</span>':'')+(others.length&&(mine.length||others.length>4)?'<button type="button" id="v21-toggle">'+(box.classList.contains('open')?'접기':'전체 보기')+'</button>':'')+addBtn+'</div>';
+    var shownOthers=mine.length?[]:others.slice(0,4),hidden=mine.length?others:others.slice(4);
+    box.innerHTML=head+'<ul>'+mine.map(function(c){return line(c,true);}).join('')+shownOthers.map(function(c){return line(c,false);}).join('')+'</ul>'+
+      (hidden.length?'<ul class="more">'+hidden.map(function(c){return line(c,false);}).join('')+'</ul>':'')+
+      '<div class="note">나이스 시간표와 비교해 자동으로 찾은 변동과 담당 선생님이 직접 입력한 변동입니다. 나이스는 하루 한 번(아침) 새 자료가 올라오므로 당일 변경은 다음 날 반영되고, 직접 입력하면 바로 보입니다.</div>';
+    var tg=document.getElementById('v21-toggle');if(tg)tg.onclick=function(){box.classList.toggle('open');tg.textContent=box.classList.contains('open')?'접기':'전체 보기';};
+    markTabs(mine.length>0||changes.some(function(c){return c.date===todayIso();}));
+  }
+  function markTabs(on){document.querySelectorAll('nav.tabs button[data-tab="dashboard"],nav.tabs button[data-tab="teacher-timetable"]').forEach(function(b){b.classList.toggle('v21-dot',!!on);});}
+  if(typeof applyPublicSheets_==='function'){
+    var orig=applyPublicSheets_;
+    applyPublicSheets_=function(map){var r=orig.apply(this,arguments);try{if(map&&map[SHEET]){changes=parse(map[SHEET]);render();}}catch(e){}return r;};
+  }
+  window.v21SetTimetableChanges=function(rows){changes=parse(rows);render();};
+  window.v21RenderTimetableChanges=function(){render();};
+  // 로그인해서 내 이름이 정해지면 강조를 다시 그립니다.
+  var lastUser='',lastEdit=null;setInterval(function(){var u=me(),ed=!!(window.v23CanEditChanges&&window.v23CanEditChanges());if(u!==lastUser||ed!==lastEdit){lastUser=u;lastEdit=ed;render();}},2000);
+})();
+</script>
+<script id="v23-timetable-change-form">
+/* ===== v23: 시간표 변동 빠른 입력 =====
+   마스터 또는 '시간표변동입력' 권한이 있는 교사가 대시보드 변동 상자의 [+ 변동 입력]으로 바로 적습니다.
+   '시간표 변동' 시트에 출처 '직접 입력(이름)'으로 저장되고, 같은 칸의 나이스 자동 기록보다 우선합니다. */
+(function(){
+  'use strict';
+  var KINDS=['보강','교체','시간 변경','자습','수업 없음','추가','기타'];
+  var DAYS={'월':0,'화':1,'수':2,'목':3,'금':4};
+  function $(id){return document.getElementById(id);}
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function accountId(){try{return currentAccountId||'';}catch(e){return '';}}
+  function password(){try{return currentLoginPassword||'';}catch(e){return '';}}
+  function isMaster(){
+    try{if(['admin','master','관리자','마스터'].indexOf(String(currentRole||'').toLowerCase())>=0)return true;}catch(e){}
+    return /^(마스터|master|admin|관리자)$/i.test(String(accountId()));
+  }
+  window.v23CanEditChanges=function(){
+    if(!accountId())return false;
+    if(isMaster())return true;
+    try{var a=(teacherAccounts||[]).find(function(x){return x.id===accountId();});return !!(a&&a.permissions&&a.permissions.ttchange);}catch(e){return false;}
+  };
+  function serverUrl(){try{return String((typeof activeWriteApiUrl==='function'&&activeWriteApiUrl())||'').trim();}catch(e){return '';}}
+  function post(body){
+    var u=serverUrl();if(!u)return Promise.reject(new Error('Apps Script 웹앱 주소가 없습니다.'));
+    return fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});
+  }
+  // 시간표 캐시에서 교사 이름 목록과 그 칸의 원래 수업을 찾습니다.
+  function cacheRows(){try{return Array.isArray(latestTimetableCacheRows)?latestTimetableCacheRows:[];}catch(e){return [];}}
+  function teacherNames(){
+    var set={};cacheRows().slice(1).forEach(function(r){var n=String(r[0]||'').trim();if(n)set[n]=1;});
+    try{(teacherAccounts||[]).forEach(function(a){var n=String(a.name||'').trim();if(n&&!/^(마스터|master|admin|관리자)$/i.test(n))set[n]=1;});}catch(e){}
+    return Object.keys(set).sort(function(a,b){return a.localeCompare(b,'ko');});
+  }
+  function slotLabel(teacher,date,period){
+    var out=[];
+    cacheRows().slice(1).forEach(function(r){
+      if(String(r[0]||'').trim()!==teacher||Number(r[4])!==Number(period))return;
+      var day=String(r[3]||'').trim();if(!(day in DAYS))return;
+      var m=String(r[6]||'').match(/(\d{4})\D?(\d{2})\D?(\d{2})/);if(!m)return;
+      var d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3])+DAYS[day]);
+      if(iso(d)===date)out.push((String(r[1]||'')+' '+String(r[2]||'')+' '+String(r[5]||'')).trim());
+    });
+    return out.join(', ');
+  }
+  var CSS='#v21-tt-alert .hd button.v23-add{border:1px solid #d64545;background:#d64545;color:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:600;cursor:pointer;margin-left:auto;text-decoration:none}#v21-tt-alert .hd button.v23-add:hover{background:#b42318}'+
+    '#v21-tt-alert .hd #v21-toggle+button.v23-add{margin-left:8px}#v21-tt-alert .v23-del{border:0;background:none;color:#b42318;font-size:14px;cursor:pointer;padding:0 4px;line-height:1}'+
+    '#v21-tt-alert.v23-empty{border:1px dashed #d1d5db;background:#fafafa;box-shadow:none;padding:10px 14px}#v21-tt-alert.v23-empty .t0{font-size:13px;color:#6b7280}'+
+    '#v23-modal{position:fixed;inset:0;background:rgba(17,24,39,.45);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}#v23-modal.on{display:flex}'+
+    '#v23-modal .bx{background:#fff;border-radius:16px;max-width:440px;width:100%;padding:20px 20px 16px;box-shadow:0 20px 50px rgba(0,0,0,.25);max-height:92vh;overflow:auto}'+
+    '#v23-modal h3{margin:0 0 4px;font-size:17px}#v23-modal .sub{margin:0 0 14px;font-size:12.5px;color:#6b7280;line-height:1.5}'+
+    '#v23-modal .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}#v23-modal label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#374151;font-weight:600}#v23-modal label.w{grid-column:1/-1}'+
+    '#v23-modal input,#v23-modal select{font:inherit;font-size:14px;font-weight:400;border:1px solid #d1d5db;border-radius:9px;padding:9px 10px;background:#fff;min-width:0}#v23-modal input:focus,#v23-modal select:focus{outline:2px solid #fca5a5;border-color:#d64545}'+
+    '#v23-modal .kinds{display:flex;flex-wrap:wrap;gap:6px}#v23-modal .kinds button{border:1px solid #d1d5db;background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;cursor:pointer}#v23-modal .kinds button.on{background:#d64545;border-color:#d64545;color:#fff}'+
+    '#v23-modal .hint{font-size:11.5px;color:#9b6b6b;font-weight:400}#v23-modal .ft{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}#v23-modal .ft button{border-radius:10px;padding:9px 16px;font-size:14px;cursor:pointer;border:1px solid #d1d5db;background:#fff}#v23-modal .ft .ok{background:#d64545;border-color:#d64545;color:#fff;font-weight:600}#v23-modal .ft button:disabled{opacity:.6;cursor:wait}'+
+    '#v23-modal .msg{font-size:12.5px;margin-top:10px;min-height:16px}#v23-modal .msg.err{color:#b42318}'+
+    '@media(max-width:480px){#v23-modal .g{grid-template-columns:1fr}#v23-modal .bx{padding:16px}}';
+  var kind='보강';
+  function ensureModal(){
+    if(!$('v23-css')){var st=document.createElement('style');st.id='v23-css';st.textContent=CSS;document.head.appendChild(st);}
+    if($('v23-modal'))return $('v23-modal');
+    var m=document.createElement('div');m.id='v23-modal';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');
+    m.innerHTML='<div class="bx"><h3>시간표 변동 입력</h3><p class="sub">입력하면 대시보드 알림에 바로 보입니다. 같은 칸의 나이스 자동 기록보다 우선합니다.</p>'+
+      '<div class="g"><label>날짜<input id="v23-date" type="date"></label><label>교시<select id="v23-period">'+[1,2,3,4,5,6,7,8].map(function(n){return '<option value="'+n+'">'+n+'교시</option>';}).join('')+'</select></label>'+
+      '<label class="w">교사명<input id="v23-teacher" list="v23-teachers" autocomplete="off" placeholder="예: 김미술"><datalist id="v23-teachers"></datalist></label>'+
+      '<label class="w">구분<div class="kinds" id="v23-kinds">'+KINDS.map(function(k){return '<button type="button" data-k="'+k+'">'+k+'</button>';}).join('')+'</div><span class="hint" id="v23-kind-hint"></span></label>'+
+      '<label class="w">변경 전<input id="v23-before" maxlength="60" placeholder="예: 1학년 2반 미술"><span class="hint" id="v23-before-hint"></span></label>'+
+      '<label class="w">변경 후<input id="v23-after" maxlength="60" placeholder="예: 1학년 2반 국어(보강: 이국어)"></label></div>'+
+      '<div class="msg" id="v23-msg"></div><div class="ft"><button type="button" id="v23-cancel">취소</button><button type="button" class="ok" id="v23-save">저장</button></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click',function(e){if(e.target===m)close();});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.classList.contains('on'))close();});
+    $('v23-cancel').onclick=close;$('v23-save').onclick=save;
+    $('v23-kinds').addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(b)setKind(b.getAttribute('data-k'));});
+    ['v23-date','v23-period','v23-teacher'].forEach(function(id){$(id).addEventListener('change',autofill);});
+    $('v23-teacher').addEventListener('input',autofill);
+    return m;
+  }
+  var HINTS={'교체':'교체는 바뀌는 두 선생님 각각 한 줄씩 적어 주세요.','수업 없음':'변경 후를 비우면 (공강)으로 적힙니다.','보강':'변경 후에 보강 들어가는 선생님을 함께 적으면 좋습니다.'};
+  function setKind(k){kind=k;document.querySelectorAll('#v23-kinds button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-k')===k);});$('v23-kind-hint').textContent=HINTS[k]||'';}
+  var autoBefore='';
+  function autofill(){
+    var t=$('v23-teacher').value.trim(),d=$('v23-date').value,p=$('v23-period').value,el=$('v23-before'),h=$('v23-before-hint');
+    var found=t&&d?slotLabel(t,d,p):'';
+    if(found){if(!el.value||el.value===autoBefore){el.value=found;autoBefore=found;}h.textContent='시간표에서 찾은 원래 수업입니다. 다르면 고쳐 주세요.';}
+    else{if(el.value===autoBefore){el.value='';autoBefore='';}h.textContent=t&&d&&cacheRows().length>1?'시간표에 이 칸 수업이 없습니다(공강).':'';}
+  }
+  function open(preset){
+    if(!window.v23CanEditChanges()){alert('시간표 변동을 입력할 권한이 없습니다. 마스터에게 \'시간표 변동 입력\' 권한을 요청하세요.');return;}
+    var m=ensureModal();preset=preset||{};
+    $('v23-date').value=preset.date||iso(new Date());$('v23-period').value=String(preset.period||1);
+    $('v23-teacher').value=preset.teacher||'';$('v23-before').value='';$('v23-after').value='';autoBefore='';
+    $('v23-msg').textContent='';$('v23-msg').className='msg';$('v23-save').disabled=false;
+    setKind(preset.kind||'보강');
+    var dl=$('v23-teachers');dl.innerHTML=teacherNames().map(function(n){return '<option value="'+esc(n)+'">';}).join('');
+    m.classList.add('on');
+    // 시간표가 아직 안 불러와졌으면 불러와서 교사 목록·원래 수업을 채웁니다.
+    if(cacheRows().length<2&&typeof ensureTimetableLoaded_==='function'){
+      Promise.resolve(ensureTimetableLoaded_()).then(function(){dl.innerHTML=teacherNames().map(function(n){return '<option value="'+esc(n)+'">';}).join('');autofill();}).catch(function(){});
+    }
+    setTimeout(function(){$('v23-teacher').focus();},50);
+  }
+  function close(){var m=$('v23-modal');if(m)m.classList.remove('on');}
+  function fail(msg){var el=$('v23-msg');el.className='msg err';el.textContent=msg;}
+  function save(){
+    var entry={date:$('v23-date').value,period:Number($('v23-period').value),teacher:$('v23-teacher').value.trim(),kind:kind,before:$('v23-before').value.trim(),after:$('v23-after').value.trim()};
+    if(!entry.date)return fail('날짜를 골라 주세요.');
+    if(!entry.teacher)return fail('교사명을 넣어 주세요.');
+    if(!entry.before&&!entry.after)return fail('변경 전이나 변경 후 중 하나는 적어 주세요.');
+    var btn=$('v23-save');btn.disabled=true;var el=$('v23-msg');el.className='msg';el.textContent='저장 중입니다...';
+    post({action:'timetableChangeWrite',mode:'append',entry:entry,loginId:accountId(),password:password()}).then(function(d){
+      if(!d||!d.success)throw new Error((d&&d.error)||'저장하지 못했습니다. 최신 code.js(v23)로 배포했는지 확인하세요.');
+      if(window.v21SetTimetableChanges)window.v21SetTimetableChanges(d.rows);
+      close();
+    }).catch(function(e){btn.disabled=false;fail((e&&e.message)||'네트워크 오류로 저장하지 못했습니다.');});
+  }
+  function del(key,btn){
+    var parts=key.split('|');if(parts.length<3)return;
+    if(!confirm(parts[0]+' '+parts[1]+'교시 '+parts.slice(2).join('|')+' 선생님의 직접 입력 기록을 지울까요?'))return;
+    btn.disabled=true;
+    post({action:'timetableChangeWrite',mode:'delete',entry:{date:parts[0],period:Number(parts[1]),teacher:parts.slice(2).join('|')},loginId:accountId(),password:password()}).then(function(d){
+      if(!d||!d.success)throw new Error((d&&d.error)||'지우지 못했습니다.');
+      if(window.v21SetTimetableChanges)window.v21SetTimetableChanges(d.rows);
+    }).catch(function(e){btn.disabled=false;alert((e&&e.message)||'네트워크 오류로 지우지 못했습니다.');});
+  }
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('[data-v23-add]');if(a){e.preventDefault();open();return;}
+    var d=e.target.closest&&e.target.closest('[data-v23-del]');if(d){e.preventDefault();del(d.getAttribute('data-v23-del'),d);}
+  });
+  window.v23OpenChangeForm=open;
+  if(!$('v23-css')){var st=document.createElement('style');st.id='v23-css';st.textContent=CSS;document.head.appendChild(st);}
+})();
+</script>
+<script id="v18-admin-console">
+/* ===== v18: 마스터 관리자 콘솔 (사이트 설정 화면을 메뉴별로 정리) =====
+   - 왼쪽 메뉴: 한눈에 보기 / 학교·연동 / 주소·연결 / 관리 도구 / 계정·권한
+   - 기존 화면 조각(주소 표 #site-config-content, 🧰 관리 도구 카드, 🏫 학교 카드)은 그대로 쓰고 자리만 옮깁니다. */
+(function(){
+  'use strict';
+  function $(id){return document.getElementById(id);}
+  function isMaster(){try{return currentRole==='admin';}catch(e){return false;}}
+  function serverUrl(){try{return String(activeWriteApiUrl()||'').trim();}catch(e){return '';}}
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  var MENU=[
+    ['overview','📊','한눈에 보기','연결 상태와 자동 업데이트'],
+    ['school','🏫','학교·연동','학교 선택 · 나이스 · 시간표'],
+    ['address','🔗','주소·연결','스프레드시트 · 웹앱 주소'],
+    ['tools','🧰','관리 도구','시트 · 시간표 · 당번 · 명렬'],
+    ['accounts','👥','계정·권한','회원 명부 · 교사 권한']
+  ];
+  var CSS='#v18-console{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;max-width:1240px;margin:0 auto;padding:0 24px 48px;align-items:start}'+
+    '#v18-console .v18-side{position:sticky;top:12px;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:16px;padding:14px 10px;box-shadow:0 8px 24px rgba(0,0,0,.04)}'+
+    '#v18-console .v18-side h2{font-size:15px;margin:2px 8px 4px;color:var(--text,#1f2937)}#v18-console .v18-side p{font-size:12px;margin:0 8px 12px;color:var(--text-soft,#6b7280)}'+
+    '#v18-console .v18-menu{display:flex;flex-direction:column;gap:4px}#v18-console .v18-menu button{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;width:100%;padding:10px 10px;border-radius:12px;cursor:pointer;color:var(--text,#1f2937)}'+
+    '#v18-console .v18-menu button:hover{background:var(--surface-2,#f6f8f6)}#v18-console .v18-menu button.on{background:var(--accent-soft,#e8f3ec);color:var(--accent-ink,var(--accent,#2e7d53));font-weight:700}'+
+    '#v18-console .v18-menu .ic{font-size:18px;width:24px;text-align:center}#v18-console .v18-menu .tx b{display:block;font-size:14px}#v18-console .v18-menu .tx small{display:block;font-size:11px;color:var(--text-soft,#6b7280);font-weight:400;margin-top:1px}'+
+    '#v18-console .v18-main{min-width:0}#v18-console .v18-panel{display:none}#v18-console .v18-panel.on{display:block}'+
+    '#v18-console .v18-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 14px}#v18-console .v18-head h3{margin:0;font-size:20px;color:var(--text,#1f2937)}#v18-console .v18-head p{margin:4px 0 0;font-size:13px;color:var(--text-soft,#6b7280)}'+
+    '#v18-console .site-config-card{max-width:none!important;margin:0 0 16px!important;padding:18px 20px!important;border-radius:14px!important;box-sizing:border-box}#v18-console .v18-body>.site-config-card>h3:first-child{display:none}#v18-console .site-config-section{padding:0}'+
+    '#v18-console .v18-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:16px}'+
+    '#v18-console .v18-tile{background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:14px 16px;cursor:pointer;transition:transform .12s,box-shadow .12s}#v18-console .v18-tile:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(0,0,0,.06)}'+
+    '#v18-console .v18-tile .k{font-size:12px;color:var(--text-soft,#6b7280);display:flex;justify-content:space-between;gap:6px}#v18-console .v18-tile .v{font-size:15px;font-weight:700;margin-top:6px;color:var(--text,#1f2937);word-break:break-all}#v18-console .v18-tile .s{font-size:12px;color:var(--text-soft,#6b7280);margin-top:4px;word-break:break-all}'+
+    '#v18-console .v18-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}#v18-console .ok .v18-dot{background:#22a06b}#v18-console .warn .v18-dot{background:#e5a50a}#v18-console .bad .v18-dot{background:#d64545}#v18-console .idle .v18-dot{background:#9ca3af}'+
+    '#v18-console .v18-pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--surface-2,#f3f4f6);color:var(--text-soft,#6b7280);white-space:nowrap}#v18-console .ok .v18-pill{background:#e6f6ee;color:#17784f}#v18-console .warn .v18-pill{background:#fff5d9;color:#8a6100}#v18-console .bad .v18-pill{background:#fde8e8;color:#a52a2a}'+
+    '#v18-console .v18-box{background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:16px 18px;margin-bottom:16px}#v18-console .v18-box h4{margin:0 0 6px;font-size:15px;color:var(--text,#1f2937)}#v18-console .v18-box p{margin:0 0 10px;font-size:13px;color:var(--text-soft,#6b7280);line-height:1.6}'+
+    '#v18-console .v18-steps{margin:0;padding:0;list-style:none;display:grid;gap:8px}#v18-console .v18-steps li{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--text,#1f2937)}#v18-console .v18-steps li .n{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--surface-2,#f3f4f6);color:var(--text-soft,#6b7280);flex:none}#v18-console .v18-steps li.done .n{background:#22a06b;color:#fff}'+
+    '#v18-console .v18-steps li a{margin-left:auto;font-size:12px;cursor:pointer;color:var(--accent,#2e7d53);text-decoration:underline}'+
+    '#v18-console .v18-row{display:flex;flex-wrap:wrap;gap:8px}'+
+    '@media(max-width:860px){#v18-console{grid-template-columns:1fr;padding:0 10px 32px}#v18-console .v18-side{position:static;padding:8px}#v18-console .v18-side h2,#v18-console .v18-side p{display:none}#v18-console .v18-menu{flex-direction:row;overflow-x:auto}#v18-console .v18-menu button{width:auto;white-space:nowrap}#v18-console .v18-menu .tx small{display:none}}';
+  var current='overview';
+  function build(){
+    var section=$('tab-site-config');var root=$('site-config-content');
+    if(!section||!root||!isMaster())return false;
+    if($('v18-console'))return true;
+    var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
+    var wrap=document.createElement('div');wrap.id='v18-console';
+    wrap.innerHTML='<aside class="v18-side"><h2>⚙️ 관리자 콘솔</h2><p>마스터 전용 설정 화면입니다.</p><nav class="v18-menu">'+
+      MENU.map(function(m){return '<button type="button" data-v18="'+m[0]+'"><span class="ic">'+m[1]+'</span><span class="tx"><b>'+m[2]+'</b><small>'+m[3]+'</small></span></button>';}).join('')+
+      '</nav></aside><div class="v18-main">'+
+      MENU.map(function(m){return '<div class="v18-panel" data-v18-panel="'+m[0]+'"><div class="v18-head"><div><h3>'+m[1]+' '+m[2]+'</h3><p>'+m[3]+'</p></div></div><div class="v18-body"></div></div>';}).join('')+
+      '</div>';
+    // 기존 제목(⚙️ 사이트 설정 변경)은 숨기고 콘솔을 그 자리에 놓습니다.
+    var old=section.querySelector('.site-config-section');if(old)old.style.display='none';
+    section.appendChild(wrap);
+    body('address').appendChild(root);
+    body('address').insertAdjacentHTML('afterbegin','<div class="v18-box"><h4>주소 바꾸기 전에</h4><p>스프레드시트 주소를 바꾸면 필요한 시트를 자동으로 만들고 지금 계정을 복사합니다. 웹앱(/exec) 주소는 Apps Script를 <b>새 배포</b>로 만들었을 때만 바꾸세요. 평소에는 [배포 관리 → 새 버전]으로 갱신하면 주소가 그대로입니다.</p></div>');
+    renderOverview();renderAccounts();
+    wrap.querySelectorAll('[data-v18]').forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-v18'));});});
+    show(current);
+    return true;
+  }
+  function body(id){return document.querySelector('#v18-console [data-v18-panel="'+id+'"] .v18-body');}
+  function show(id){
+    current=id;
+    document.querySelectorAll('#v18-console [data-v18]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v18')===id);});
+    document.querySelectorAll('#v18-console [data-v18-panel]').forEach(function(p){p.classList.toggle('on',p.getAttribute('data-v18-panel')===id);});
+    if(id==='overview')loadStatus();
+  }
+  // 흩어져 만들어지는 카드들을 해당 메뉴로 옮깁니다(카드가 늦게 생겨도 계속 확인).
+  function adopt(){
+    var s=$('v16-neis-card'),t=$('v15-admin-card');
+    if(s&&body('school')&&s.parentNode!==body('school'))body('school').appendChild(s);
+    if(t&&body('tools')&&t.parentNode!==body('tools'))body('tools').appendChild(t);
+  }
+  function tile(key,label,value,sub,state,pill,go){
+    return '<div class="v18-tile '+state+'" data-go="'+go+'"><div class="k"><span><span class="v18-dot"></span>'+esc(label)+'</span><span class="v18-pill">'+esc(pill)+'</span></div><div class="v">'+esc(value)+'</div><div class="s">'+esc(sub)+'</div></div>';
+  }
+  function renderOverview(){
+    var b=body('overview');if(!b)return;
+    b.innerHTML='<div class="v18-tiles" id="v18-tiles"><div class="v18-tile idle"><div class="k">상태를 불러오는 중...</div></div></div>'+
+      '<div class="v18-box"><h4>처음 설정 체크리스트</h4><p>위에서부터 차례로 끝내면 모든 기능을 쓸 수 있습니다.</p><ol class="v18-steps" id="v18-steps"></ol></div>'+
+      '<div class="v18-box"><h4>빠른 실행</h4><p>자주 쓰는 작업입니다. 결과는 각 메뉴에서도 볼 수 있습니다.</p><div class="v18-row">'+
+      '<button type="button" class="btn" data-v18-quick="neisSync">📅 학사일정 지금 받아오기</button><button type="button" class="btn" data-v18-quick="neisTtSync">🔄 교사 시간표 만들기</button><button type="button" class="btn" data-v18-quick="dutyUpdate">↻ 이번 주 당번 조 업데이트</button><button type="button" class="btn" data-v18-quick="setup">🧰 필요한 시트 모두 만들기</button>'+
+      '</div><div id="v18-quick-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div></div>';
+    b.querySelectorAll('[data-v18-quick]').forEach(function(btn){btn.addEventListener('click',function(){quick(btn.getAttribute('data-v18-quick'),btn);});});
+  }
+  function post(body){return fetch(serverUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});}
+  function cred(o){o.loginId=currentAccountId;o.password=currentLoginPassword;return o;}
+  function quick(tool,btn){
+    var st=$('v18-quick-status'),all=document.querySelectorAll('[data-v18-quick]');
+    all.forEach(function(b){b.disabled=true;});st.className='settings-message';st.textContent=btn.textContent+' 실행 중입니다...';
+    post(cred({action:'adminTool',tool:tool,args:{}})).then(function(d){
+      if(!d||!d.success)throw new Error(d&&(d.error||d.message)||'실패했습니다.');
+      st.className='settings-message ok';st.textContent=d.message||'완료했습니다.';
+      if(tool==='neisSync'&&typeof loadAll==='function'){try{loadAll();}catch(e){}}
+    }).catch(function(e){st.className='settings-message err';st.textContent=(e&&e.message)||String(e);})
+      .then(function(){all.forEach(function(b){b.disabled=false;});loadStatus();});
+  }
+  var loading=false;
+  function loadStatus(){
+    var box=$('v18-tiles');if(!box||loading)return;loading=true;
+    post(cred({action:'adminTool',tool:'status',args:{}})).then(function(d){
+      if(!d||!d.success)throw new Error(d&&d.error||'상태를 불러오지 못했습니다.');
+      var n=d.neis||{};var url=serverUrl();
+      var tiles=[
+        tile('sheet','스프레드시트',d.connected?(d.name||'연결됨'):'연결 안 됨',d.connected?'관리 도구에서 시트를 만들 수 있어요':'주소·연결에서 연결하세요',d.connected?'ok':'bad',d.connected?'연결됨':'필요','address'),
+        tile('code','서버 코드 버전',d.codeVersion||'-',(url?url.replace(/^https:\/\/script\.google\.com\/macros\/s\//,'…/').slice(0,48):'웹앱 주소 없음'),/v1[7-9]|v[2-9]\d/.test(d.codeVersion||'')?'ok':'warn',/v1[7-9]|v[2-9]\d/.test(d.codeVersion||'')?'최신':'갱신 필요','address'),
+        tile('school','우리 학교',n.schoolName||'선택 안 됨',n.schoolName?'나이스 '+n.officeCode+'/'+n.schoolCode:'학교·연동에서 검색해 고르세요',n.schoolName?'ok':'bad',n.schoolName?'설정됨':'필요','school'),
+        tile('key','나이스 인증키',n.hasKey?'저장됨':'없음',n.hasKey?'학사일정을 받을 수 있어요':'open.neis.go.kr에서 무료 발급',n.hasKey?'ok':'warn',n.hasKey?'정상':'필요','school'),
+        tile('neis','학사일정 자동 업데이트',n.trigger?'매일 새벽 켜짐':'꺼짐',n.lastSync?'마지막: '+n.lastSync:'아직 받은 적 없음',n.trigger?(/실패/.test(n.lastSync||'')?'bad':'ok'):'idle',n.trigger?(/실패/.test(n.lastSync||'')?'실패':'켜짐'):'꺼짐','school'),
+        tile('tt','교사 시간표 자동 ('+(n.timetableSource==='comcigan'?'컴시간':'나이스')+')',n.ttTrigger?'평일 30분마다 켜짐':(n.timetableSource==='comcigan'?'컴시간 모드':'꺼짐'),n.ttLastSync?'마지막: '+n.ttLastSync:'배정표를 채운 뒤 켜세요',n.ttTrigger?(/실패/.test(n.ttLastSync||'')?'bad':'ok'):'idle',n.ttTrigger?(/실패/.test(n.ttLastSync||'')?'실패':'켜짐'):'꺼짐','school'),
+        tile('edit','시트 수정 감지',d.editTrigger?'켜짐':'꺼짐','시트를 직접 고치면 캐시를 비우고 학사일정을 정렬',d.editTrigger?'ok':'warn',d.editTrigger?'정상':'켜기 권장','tools')
+      ];
+      box.innerHTML=tiles.join('');
+      box.querySelectorAll('[data-go]').forEach(function(t){t.addEventListener('click',function(){show(t.getAttribute('data-go'));});});
+      var steps=[
+        [d.connected,'스프레드시트 연결','address'],
+        [!!n.schoolName,'우리 학교 선택 (나이스·컴시간 코드)','school'],
+        [!!n.hasKey,'나이스 인증키 저장','school'],
+        [!!(n.lastSync&&!/실패/.test(n.lastSync)),'나이스 학사일정 받아오기','school'],
+        [!!n.trigger,'학사일정 매일 자동 업데이트 켜기','school'],
+        [!!(n.ttLastSync&&!/실패/.test(n.ttLastSync)),'교사 담당 배정표 채우고 교사 시간표 만들기','school'],
+        [!!n.ttTrigger,'교사 시간표 평일 자동 업데이트 켜기','school'],
+        [!!d.editTrigger,'시트 수정 감지 켜기','tools']
+      ];
+      $('v18-steps').innerHTML=steps.map(function(s,i){return '<li class="'+(s[0]?'done':'')+'"><span class="n">'+(s[0]?'✓':(i+1))+'</span>'+esc(s[1])+(s[0]?'':'<a data-go="'+s[2]+'">바로 가기 →</a>')+'</li>';}).join('');
+      $('v18-steps').querySelectorAll('[data-go]').forEach(function(a){a.addEventListener('click',function(){show(a.getAttribute('data-go'));});});
+    }).catch(function(e){
+      box.innerHTML='<div class="v18-tile bad"><div class="k"><span><span class="v18-dot"></span>상태 확인 실패</span></div><div class="s">'+esc((e&&e.message)||e)+'<br>서버 코드(code.js)가 최신으로 배포됐는지 확인하세요.</div></div>';
+    }).then(function(){loading=false;});
+  }
+  function renderAccounts(){
+    var b=body('accounts');if(!b)return;
+    b.innerHTML='<div class="v18-box"><h4>👤 회원 명부 관리</h4><p>교사 계정을 추가·수정·삭제합니다. 새 학기에는 교직원 명렬을 올린 뒤 계정을 정리하세요.</p><button type="button" class="btn primary" data-v18-tab="members">회원 명부 열기</button></div>'+
+      '<div class="v18-box"><h4>🔑 교사 권한 관리</h4><p>학사일정·전달사항·급식당번·시간표 변동을 누가 고칠 수 있는지 정합니다.</p><div class="v18-row"><button type="button" class="btn primary" data-v18-tab="permissions">권한 관리 열기</button><button type="button" class="btn" data-v18-quick2="permSync">🔑 권한 시트를 계정과 동기화</button></div></div>'+
+      '<div class="v18-box"><h4>📋 학생·교직원 명렬</h4><p>학생 명렬 엑셀과 교직원 명렬 한글 파일은 [명렬 보기] 화면의 마스터 버튼으로 올립니다.</p><div class="v18-row"><button type="button" class="btn" data-v18-tab="roster">명렬 보기 열기</button><button type="button" class="btn" data-v18-quick2="rosterRebuild">📋 전체 명렬표 다시 만들기</button></div><div id="v18-acc-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div></div>';
+    b.querySelectorAll('[data-v18-tab]').forEach(function(btn){btn.addEventListener('click',function(){
+      var nb=document.querySelector('nav.tabs [data-tab="'+btn.getAttribute('data-v18-tab')+'"]');
+      if(nb){nb.click();window.scrollTo({top:0,behavior:'smooth'});}else alert('이 메뉴를 찾지 못했습니다. 마스터로 다시 로그인해 보세요.');
+    });});
+    b.querySelectorAll('[data-v18-quick2]').forEach(function(btn){btn.addEventListener('click',function(){
+      var st=$('v18-acc-status');btn.disabled=true;st.className='settings-message';st.textContent=btn.textContent+' 실행 중입니다...';
+      post(cred({action:'adminTool',tool:btn.getAttribute('data-v18-quick2'),args:{}})).then(function(d){if(!d||!d.success)throw new Error(d&&d.error||'실패했습니다.');st.className='settings-message ok';st.textContent=d.message||'완료했습니다.';})
+        .catch(function(e){st.className='settings-message err';st.textContent=(e&&e.message)||String(e);}).then(function(){btn.disabled=false;});
+    });});
+  }
+  function tick(){try{if(build())adopt();}catch(e){}}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',tick);else tick();
+  setInterval(tick,1500);
+  document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('nav.tabs [data-tab="site-config"]');if(b)setTimeout(function(){tick();if(current==='overview')loadStatus();},50);});
+  window.v18AdminConsoleShow=show;
 })();
 </script>
 
