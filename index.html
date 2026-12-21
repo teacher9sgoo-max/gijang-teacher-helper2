@@ -224,9 +224,12 @@ section.tab.active{display:block; animation:fade .25s ease;}
 .cal-cell.other-month{opacity:.35; cursor:default;}
 .cal-cell.other-month:hover{background:var(--surface-2); border-color:transparent;}
 .cal-cell .daynum{font-size:15px; font-weight:700; color:var(--text);}
-.cal-cell.is-sun .daynum{color:var(--sun);}
+.cal-cell.is-sat{background:rgba(10,132,255,.09);}
 .cal-cell.is-sat .daynum{color:var(--sat);}
-.cal-cell.is-holiday .daynum{color:var(--sun);}
+.cal-cell.is-sun,.cal-cell.is-holiday{background:rgba(228,72,59,.10);}
+.cal-cell.is-sun .daynum,.cal-cell.is-holiday .daynum{color:var(--sun);}
+.cal-cell.is-holiday{background:rgba(228,72,59,.14);}
+.cal-cell.is-today.is-sun,.cal-cell.is-today.is-sat,.cal-cell.is-today.is-holiday{background:var(--accent-soft);}
 .cal-cell.is-today .daynum{
   display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%;
   background:var(--accent); color:#fff;
@@ -449,7 +452,7 @@ textarea{resize:vertical; min-height:64px;}
 .seat.state-disabled .s-x{font-size:16px;}
 .seat.state-assigned .s-name{font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%;}
 .seat .s-no{font-family:'JetBrains Mono'; font-size:9.5px; opacity:.55;}
-.seat-remove-btn{position:absolute; top:-6px; right:-6px; width:18px; height:18px; border-radius:50%; background:var(--sun); color:#fff; border:none; font-size:11px; line-height:1; cursor:pointer; display:none; align-items:center; justify-content:center;}
+.seat-remove-btn{position:absolute; top:5px; right:5px; width:18px; height:18px; border-radius:50%; background:var(--sun); color:#fff; border:none; font-size:11px; line-height:1; cursor:pointer; display:none; align-items:center; justify-content:center; z-index:2; box-shadow:0 1px 3px rgba(0,0,0,.3);}
 .seat.state-assigned:hover .seat-remove-btn{display:flex;}
 .seat-select-overlay{position:fixed; inset:0; background:rgba(20,26,22,.4); z-index:90; display:none; align-items:center; justify-content:center; padding:20px;}
 .seat-select-overlay.show{display:flex;}
@@ -1031,6 +1034,12 @@ body.v4-ql-manage #quick-links-banner.show{display:block!important;}
 #tab-dashboard .cal-cell{min-height:46px!important; height:auto!important; padding:4px 6px!important; background:transparent!important; border:0!important; border-radius:8px!important;}
 #tab-dashboard .cal-cell:hover{background:var(--surface-2)!important;}
 #tab-dashboard .cal-cell .daynum{font-size:11px!important; font-weight:600; color:var(--text)!important; width:auto!important; height:auto!important; background:none!important; display:block!important;}
+/* 주말·공휴일 색 (.cal-cell.is-today 규칙보다 먼저 와야 '오늘'이 색을 이깁니다 */
+#tab-dashboard .cal-cell.is-sat{background:rgba(10,132,255,.10)!important;}
+#tab-dashboard .cal-cell.is-sat .daynum{color:var(--sat)!important;}
+#tab-dashboard .cal-cell.is-sun,#tab-dashboard .cal-cell.is-holiday{background:rgba(228,72,59,.12)!important;}
+#tab-dashboard .cal-cell.is-sun .daynum,#tab-dashboard .cal-cell.is-holiday .daynum{color:var(--sun)!important;}
+#tab-dashboard .cal-cell.is-holiday .holiday-label{background:rgba(228,72,59,.16)!important;color:var(--sun)!important;}
 #tab-dashboard .cal-cell.other-month{visibility:hidden;}
 #tab-dashboard .cal-cell.is-today{background:var(--accent)!important;}
 #tab-dashboard .cal-cell.is-today .daynum{color:var(--on-accent)!important;}
@@ -2464,7 +2473,29 @@ const HOLIDAYS_2026 = {
   '2026-10-05':'대체공휴일',
   '2026-10-09':'한글날',
   '2026-12-25':'크리스마스',
+  // 2027년 양력(날짜 고정) 공휴일. 설날·추석 등 음력/대체공휴일은 학사일정 제목으로 자동 인식합니다(아래).
+  '2027-01-01':'신정',
+  '2027-03-01':'삼일절',
+  '2027-05-05':'어린이날',
+  '2027-06-06':'현충일',
+  '2027-08-15':'광복절',
+  '2027-10-03':'개천절',
+  '2027-10-09':'한글날',
+  '2027-12-25':'크리스마스',
 };
+// 학사일정 제목/내용에 이 공휴일 이름이 있으면, 연도와 상관없이 빨간색으로 표시(설날·추석·부처님오신날·대체공휴일 등).
+const PUBLIC_HOLIDAY_KEYWORDS = ['설날','추석','한가위','부처님오신날','석가탄신','대체공휴일','공휴일','성탄절','제헌절'];
+function publicHolidayName(key, evs){
+  if(HOLIDAYS_2026[key]) return HOLIDAYS_2026[key];
+  if(evs && evs.length){
+    for(var i=0;i<evs.length;i++){
+      var ev=evs[i], t=ev.title||'', d=ev.detail||'', txt=t+' '+d;
+      if(isSchoolDayOff(t)||isSchoolDayOff(d)) return t||'재량휴업일';
+      for(var k=0;k<PUBLIC_HOLIDAY_KEYWORDS.length;k++){ if(txt.indexOf(PUBLIC_HOLIDAY_KEYWORDS[k])>=0) return t||PUBLIC_HOLIDAY_KEYWORDS[k]; }
+    }
+  }
+  return null;
+}
 
 // 학사일정 시트의 제목/내용에 이 단어가 들어있으면 공휴일처럼 빨간색으로 표시합니다
 // (재량휴업일·개교기념일은 학교마다 날짜가 달라서 공휴일 목록엔 없고, 시트 내용으로 판단해요.)
@@ -3309,8 +3340,11 @@ function renderPcGrid_(){
     else { realDate=new Date(pcViewYear,pcViewMonth,c.day); }
     const key=dateKey(realDate);
     if(sameDay(realDate,today)) cellDiv.classList.add('is-today');
+    var pcHoliday = (typeof eventsForDay_==='function') ? publicHolidayName(key, eventsForDay_(key)) : null;
+    if(pcHoliday) cellDiv.classList.add('is-holiday');
 
     const numSpan=document.createElement('div'); numSpan.className='daynum'; numSpan.textContent=c.day; cellDiv.appendChild(numSpan);
+    if(pcHoliday){ var pcHl=document.createElement('div'); pcHl.className='holiday-label'; pcHl.textContent=pcHoliday; cellDiv.appendChild(pcHl); }
 
     const evs=ownPersonalEventsForDay_(key);
     if(evs.length){
@@ -3582,8 +3616,7 @@ function renderCalendar(){
     const isToday = sameDay(realDate, today);
     if(isToday) cellDiv.classList.add('is-today');
     const evsForDay = eventsForDay_(key);
-    const schoolDayOffEv = evsForDay.find(ev=> isSchoolDayOff(ev.title) || isSchoolDayOff(ev.detail));
-    const holidayName = HOLIDAYS_2026[key] || (schoolDayOffEv ? (schoolDayOffEv.title || '재량휴업일') : null);
+    const holidayName = publicHolidayName(key, evsForDay);
     if(holidayName) cellDiv.classList.add('is-holiday');
 
     const numSpan = document.createElement('div');

@@ -759,7 +759,14 @@ function comciganSchoolCode_() {
 // 이제는 매번 컴시간학생.kr에서 '지금 주소'를 새로 읽어 옵니다. (resolveComciganRouting_)
 const COMCIGAN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 // 컴시간학생.kr (한글 도메인의 퓨니코드) 및 알려진 진입점들. 앞에서부터 되는 것을 씁니다.
-const COMCIGAN_ENTRY_CANDIDATES = ['http://xn--289aykm066kdxbwpc.kr', 'http://comci.kr', 'http://comci.net:4082/st', 'http://comci.kr/st'];
+// 컴시간학생.kr 의 올바른 퓨니코드는 xn--s39aj90b0nb2xw6xh.kr 입니다.
+// (예전 코드의 xn--289aykm066kdxbwpc.kr 는 완전히 엉뚱한 도메인이라 학생 페이지에 닿지 못했습니다.)
+const COMCIGAN_ENTRY_CANDIDATES = [
+  'http://xn--s39aj90b0nb2xw6xh.kr',   // 컴시간학생.kr
+  'https://xn--s39aj90b0nb2xw6xh.kr',
+  'http://comci.kr',
+  'https://comci.kr'
+];
 const COMCIGAN_ROUTE_CACHE_KEY = 'comciganRoute:v3';
 
 function comciganOrigin_(u) { const m = String(u || '').match(/^(https?:\/\/[^\/]+)/i); return m ? m[1] : ''; }
