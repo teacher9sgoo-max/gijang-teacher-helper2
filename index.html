@@ -7836,6 +7836,14 @@ async function shareGijangApp(){
       if(d.parsedRows!=null)L.push('• 만든 시간표 줄: '+d.parsedRows+(d.sampleRow?'  예) '+d.sampleRow.slice(0,6).join(' / '):''));
       if(d.dataKeys&&d.dataKeys.length)L.push('• 받은 자료 키: '+d.dataKeys.join(', '));
       if(d.keyShapes&&(!d.parsedRows)){L.push('— 자료 키 모양(교사표 키가 바뀌었는지 확인) —');d.keyShapes.forEach(function(k){L.push('   '+k.key+': '+k.shape);});}
+      if(Array.isArray(d.probes)){L.push('— 주소별 응답 —');d.probes.forEach(function(pr){
+        L.push('• '+pr.url);
+        if(pr.error){L.push('   접속오류: '+pr.error);return;}
+        L.push('   HTTP '+pr.http+' · 길이 '+pr.len+' · school_ra '+(pr.school_ra?'있음':'없음'));
+        L.push('   앞부분: '+(pr.peek||'(빈 화면)'));
+        if(pr.frame){L.push('   프레임 → '+pr.frame);L.push('   프레임 HTTP '+pr.frameHttp+' · school_ra '+(pr.frameSchoolRa?'있음':'없음'));if(pr.framePeek)L.push('   프레임 앞부분: '+pr.framePeek);if(pr.frameError)L.push('   프레임오류: '+pr.frameError);}
+        if(Array.isArray(pr.clues)&&pr.clues.length){L.push('   [페이지 단서]');pr.clues.forEach(function(c){L.push('     '+c);});}
+      });}
       box.textContent=L.join('\n');
     }).catch(function(e){all.forEach(function(b){b.disabled=false;});box.textContent='진단 실패: '+((e&&e.message)||e);});
   }
@@ -8235,6 +8243,3 @@ async function shareGijangApp(){
   window.v18AdminConsoleShow=show;
 })();
 </script>
-
-
-
