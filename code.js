@@ -91,7 +91,7 @@ function homeSpreadsheetId_() {
   HOME_SPREADSHEET_MEMO_ = id;
   return id;
 }
-const CODE_VERSION = '2026-12-17-v23';
+const CODE_VERSION = '2026-12-22-v23.5';
 const ROSTER_SHEET_NAME = '교사 아이디 비번';
 const TEACHER_PERMISSION_SHEET_NAME = '교사 권한 관리';
 const ROSTER_SECRET_PROPERTY = 'SHEET_WRITE_SECRET';
@@ -819,7 +819,12 @@ function resolveComciganRouting_(force) {
       // 진단용으로 소스에서 단서가 될 줄들만 추립니다(개인정보 없음: 함수/주소 선언부).
       const hintLines = (src.match(/.{0,40}(school_ra|sc_data|기준일|자료\d{3}|\.6279|st_ra|sc_sta)[^\n]{0,60}/g) || []).slice(0, 8);
       steps.push({ step: '식별코드', school_ra: !!ra, sc_data: !!sd, 소스단서: hintLines, 소스앞부분: src.slice(0, 300).replace(/\s+/g, ' ') });
-      if (!ra || !sd) { lastErr = '화면 소스에서 school_ra/sc_data를 찾지 못했습니다. (컴시간 구조가 또 바뀌었을 수 있습니다)'; continue; }
+      if (!ra || !sd) {
+        // 받은 화면 앞부분을 오류에 같이 담아, 오류 팝업 스크린샷만으로도 원인을 알 수 있게 합니다.
+        var peek = src.slice(0, 220).replace(/\s+/g, ' ').trim();
+        lastErr = 'school_ra/sc_data를 못 찾음 @ ' + frameUrl + ' | 받은 화면 앞부분: ' + peek;
+        continue;
+      }
       const searchRoute = ra[1].replace(/^\./, '');
       const scData = sd[1].replace(/['\"]/g, '').split(',').map(function(x) { return x.trim(); });
       const route = { baseUrl: origin, searchRoute: searchRoute, ttRoute: searchRoute.split('?')[0], sc0: scData[0] || '', sc2: scData.length > 2 ? scData[2] : '', steps: steps };
@@ -1081,7 +1086,6 @@ function getTimetableSyncStatus() {
   return PropertiesService.getScriptProperties().getProperty('TIMETABLE_LAST_SYNC') || '아직 성공한 동기화 기록이 없습니다.';
 }
 
-const ACTIVITY_SPREADSHEET_ID = '1_qIRbv44zWd9yv4yNzTQ0frXTvILl2-iejzPqhF8i2w';
 const ACTIVITY_SHEET_NAME = '학생 활동 기록';
 
 function appendActivity_(request) {
