@@ -2,5 +2,5 @@
    ⭐ 새 스프레드시트의 Apps Script를 웹 앱으로 배포한 뒤 나온 /exec 주소를 아래 따옴표 안에 넣으세요.
       (배포 → 배포 관리에서 '웹 앱 URL'을 복사)
 */
-window.GIJANG_WRITE_API_URL = 'https://script.google.com/macros/s/AKfycbwoNPQOMD0_Ws-pqARdkW98xNFRGakdP2XChEtVOkwMg2d8ecE89RXnLVbcgeYqcaKjHg/exec';
+window.GIJANG_WRITE_API_URL = 'https://script.google.com/macros/s/AKfycbyX3EKt4-mD7cF4J0WE8soT7L6fXIARryQYQoFmlv7U7NfSngZVJcnUv5ALVmScLTfHug/exec';
 // window.GIJANG_TIMETABLE_SERVER_URL = '';
