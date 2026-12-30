@@ -8277,7 +8277,7 @@ async function shareGijangApp(){
   }
   function renderAccounts(){
     var b=body('accounts');if(!b)return;
-    b.innerHTML='<div class="v18-box"><h4>👤 회원 명부 관리</h4><p>교사 계정을 추가·수정·삭제합니다. 새 학기에는 교직원 명렬을 올린 뒤 계정을 정리하세요.</p><button type="button" class="btn primary" data-v18-tab="members">회원 명부 열기</button></div>'+
+    b.innerHTML='<div class="v18-box"><h4>👤 회원 명부 관리</h4><p>교사 계정을 추가·수정·삭제합니다. <b>교직원 명렬을 올리면 명부에 없는 교사는 계정이 자동 생성됩니다 (아이디=성명, 초기 비밀번호 1234).</b> 기존 계정은 그대로 둡니다.</p><button type="button" class="btn primary" data-v18-tab="members">회원 명부 열기</button></div>'+
       '<div class="v18-box"><h4>🔑 교사 권한 관리</h4><p>학사일정·전달사항·급식당번·시간표 변동을 누가 고칠 수 있는지 정합니다.</p><div class="v18-row"><button type="button" class="btn primary" data-v18-tab="permissions">권한 관리 열기</button><button type="button" class="btn" data-v18-quick2="permSync">🔑 권한 시트를 계정과 동기화</button></div></div>'+
       '<div class="v18-box"><h4>📋 학생·교직원 명렬</h4><p>학생 명렬 엑셀과 교직원 명렬 한글 파일은 [명렬 보기] 화면의 마스터 버튼으로 올립니다.</p><div class="v18-row"><button type="button" class="btn" data-v18-tab="roster">명렬 보기 열기</button><button type="button" class="btn" data-v18-quick2="rosterRebuild">📋 전체 명렬표 다시 만들기</button></div><div id="v18-acc-status" class="settings-message" style="white-space:pre-wrap;margin-top:10px"></div></div>';
     b.querySelectorAll('[data-v18-tab]').forEach(function(btn){btn.addEventListener('click',function(){
