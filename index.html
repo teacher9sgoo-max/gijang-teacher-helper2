@@ -7173,17 +7173,22 @@ async function shareGijangApp(){
   function isMaster(){try{return currentRole==='admin';}catch(e){return false;}}
   function serverUrl(){try{return String(getTimetableServerUrl()||'').trim();}catch(e){return '';}}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  var pending=null;
+  var pendingList=[];
 
   function ensureUi(){
     var print=$('roster-print-btn');if(!print)return;
     var b=$('v9-roster-upload-btn');
     if(!b){
-      b=document.createElement('button');b.type='button';b.id='v9-roster-upload-btn';b.textContent='📤 명렬표 엑셀 올리기';
+      b=document.createElement('button');b.type='button';b.id='v9-roster-upload-btn';b.textContent='📤 학생 명렬표 올리기';
+      b.title='엑셀(.xlsx)을 여기로 끌어다 놓거나 눌러서 선택하세요';
       b.addEventListener('click',function(){$('v9-roster-file').click();});
-      var f=document.createElement('input');f.type='file';f.id='v9-roster-file';f.accept='.xlsx';f.style.display='none';
-      f.addEventListener('change',function(){var file=f.files[0];f.value='';if(file)readFile(file);});
+      var f=document.createElement('input');f.type='file';f.id='v9-roster-file';f.accept='.xlsx';f.multiple=true;f.style.display='none';
+      f.addEventListener('change',function(){var files=f.files;f.value='';if(files&&files.length)readFiles(files);});
       document.body.appendChild(f);
+      // 교직원 명렬처럼 버튼에 끌어다 놓기(드래그&드롭) 지원 — 여러 개 한 번에도 가능
+      ['dragenter','dragover'].forEach(function(ev){b.addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();b.classList.add('v9-drag-over');});});
+      ['dragleave','dragend'].forEach(function(ev){b.addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();b.classList.remove('v9-drag-over');});});
+      b.addEventListener('drop',function(e){e.preventDefault();e.stopPropagation();b.classList.remove('v9-drag-over');var files=e.dataTransfer&&e.dataTransfer.files;if(files&&files.length)readFiles(files);});
     }
     b.className=print.className;
     if(print.previousSibling!==b)print.parentNode.insertBefore(b,print);
@@ -7195,22 +7200,58 @@ async function shareGijangApp(){
   }
   function base(){return {action:'rosterUpload',loginId:currentAccountId,password:currentLoginPassword};}
 
-  function readFile(file){
-    if(!/\.xlsx$/i.test(file.name)){alert('.xlsx 엑셀 파일만 올릴 수 있습니다.');return;}
+  function readAsB64(file){
+    return new Promise(function(res,rej){
+      var r=new FileReader();
+      r.onload=function(){res(String(r.result).split(',')[1]||'');};
+      r.onerror=function(){rej(new Error(file.name+' 파일을 읽지 못했습니다.'));};
+      r.readAsDataURL(file);
+    });
+  }
+
+  // 한 개든 여러 개든 모두 미리보기로 읽어 합쳐 보여주고, 한 번에 적용합니다.
+  function readFiles(fileList){
+    var list=[].slice.call(fileList).filter(function(f){return /\.xlsx$/i.test(f.name);});
+    if(!list.length){alert('.xlsx 엑셀 파일만 올릴 수 있습니다.');return;}
     if(!serverUrl()||!currentAccountId){alert('로그인 후 다시 시도해주세요.');return;}
-    var r=new FileReader();
-    r.onload=function(){
-      var b64=String(r.result).split(',')[1]||'';
-      openModal('<div class="v9-busy">엑셀을 읽는 중입니다...</div>',false);
-      var req=base();req.fileName=file.name;req.base64=b64;req.dryRun=true;
-      post(req).then(function(d){
-        if(!d||!d.success)throw new Error(d&&d.error||'엑셀을 읽지 못했습니다.');
-        pending={fileName:file.name,base64:b64};
-        openModal(summaryHtml(d.summary,file.name),true);
-      }).catch(function(e){openModal('<div class="v9-err">'+esc(e.message||e)+'</div>',false);});
-    };
-    r.onerror=function(){alert('파일을 읽지 못했습니다.');};
-    r.readAsDataURL(file);
+    openModal('<div class="v9-busy">엑셀 '+list.length+'개를 읽는 중입니다...</div>',false);
+    pendingList=[];
+    var summaries=[], seq=Promise.resolve();
+    list.forEach(function(file){
+      seq=seq.then(function(){
+        return readAsB64(file).then(function(b64){
+          var req=base();req.fileName=file.name;req.base64=b64;req.dryRun=true;
+          return post(req).then(function(d){
+            if(!d||!d.success)throw new Error(file.name+': '+(d&&d.error||'엑셀을 읽지 못했습니다.'));
+            pendingList.push({fileName:file.name,base64:b64});
+            summaries.push({name:file.name,summary:d.summary});
+          });
+        });
+      });
+    });
+    seq.then(function(){ openModal(multiSummaryHtml(summaries),true); })
+       .catch(function(e){ pendingList=[]; openModal('<div class="v9-err">'+esc(e.message||e)+'</div>',false); });
+  }
+
+  // 여러 파일 요약을 합쳐 보여줍니다. 같은 학년이 여러 파일에 겹치면 경고합니다.
+  function multiSummaryHtml(summaries){
+    if(summaries.length===1) return summaryHtml(summaries[0].summary,summaries[0].name);
+    var seen={}, dupGrades={}, allGrades=[];
+    var blocks=summaries.map(function(item){
+      var s=item.summary;
+      (s.grades||[]).forEach(function(g){ if(seen[g.grade])dupGrades[g.grade]=1; seen[g.grade]=1; if(allGrades.indexOf(g.grade)<0)allGrades.push(g.grade); });
+      var rows=(s.grades||[]).map(function(g){
+        return '<tr><th>'+esc(g.grade)+'학년</th><td>'+g.classes.map(function(c){return esc(c.cls)+'반 '+c.count+'명';}).join(' · ')+'</td><td class="n">'+g.count+'명</td></tr>';
+      }).join('');
+      return '<div class="v9-file">📄 '+esc(item.name)+'</div><table class="v9-sum">'+rows+'</table>';
+    }).join('<div style="height:10px"></div>');
+    var gl=allGrades.sort().map(function(g){return g+'학년';}).join(', ');
+    var warn=[];
+    var dkeys=Object.keys(dupGrades);
+    if(dkeys.length)warn.push('같은 학년('+dkeys.map(function(g){return g+'학년';}).join(', ')+')이 여러 파일에 들어 있습니다. 뒤 파일이 앞 파일을 덮어씁니다.');
+    return '<div class="v9-note" style="margin:0 0 10px"><b>'+summaries.length+'개 파일</b>을 한 번에 올립니다.</div>'+blocks+
+      '<p class="v9-note">적용하면 <b>'+esc(gl)+'</b> 명렬이 이 파일들 내용으로 <b>모두 바뀝니다</b>. 다른 학년은 그대로입니다.<br>학년·반·번호·이름만 저장합니다. (1~19번 남학생, 20번부터 여학생)</p>'+
+      (warn.length?'<p class="v9-warn">'+warn.map(esc).join('<br>')+'</p>':'');
   }
 
   function summaryHtml(s,name){
@@ -7230,10 +7271,10 @@ async function shareGijangApp(){
     var m=$('v9-roster-modal');
     if(!m){
       m=document.createElement('div');m.id='v9-roster-modal';m.className='v9-modal';
-      m.innerHTML='<div class="v9-box"><h3>📤 명렬표 엑셀 올리기</h3><div id="v9-roster-body"></div><div class="v9-act"><button type="button" class="btn" id="v9-roster-cancel">닫기</button><button type="button" class="btn primary" id="v9-roster-apply">적용하기</button></div></div>';
+      m.innerHTML='<div class="v9-box"><h3>📤 학생 명렬표 올리기</h3><div id="v9-roster-body"></div><div class="v9-act"><button type="button" class="btn" id="v9-roster-cancel">닫기</button><button type="button" class="btn primary" id="v9-roster-apply">적용하기</button></div></div>';
       document.body.appendChild(m);
-      $('v9-roster-cancel').addEventListener('click',function(){m.classList.remove('show');pending=null;});
-      m.addEventListener('click',function(e){if(e.target===m){m.classList.remove('show');pending=null;}});
+      $('v9-roster-cancel').addEventListener('click',function(){m.classList.remove('show');pendingList=[];});
+      m.addEventListener('click',function(e){if(e.target===m){m.classList.remove('show');pendingList=[];}});
       $('v9-roster-apply').addEventListener('click',apply);
     }
     $('v9-roster-body').innerHTML=html;
@@ -7243,17 +7284,22 @@ async function shareGijangApp(){
   }
 
   function apply(){
-    if(!pending)return;
-    var btn=$('v9-roster-apply');btn.disabled=true;btn.textContent='적용 중...';
-    var req=base();req.fileName=pending.fileName;req.base64=pending.base64;
-    post(req).then(function(d){
-      btn.textContent='적용하기';
-      if(!d||!d.success)throw new Error(d&&d.error||'적용하지 못했습니다.');
-      pending=null;
-      $('v9-roster-body').innerHTML='<div class="v9-ok">✅ '+esc(d.message||'적용했습니다.')+'<br><small>최신 명렬을 다시 불러옵니다.</small></div>';
+    if(!pendingList||!pendingList.length)return;
+    var btn=$('v9-roster-apply');btn.disabled=true;
+    var total=pendingList.length, done=0, seq=Promise.resolve();
+    pendingList.forEach(function(item){
+      seq=seq.then(function(){
+        btn.textContent='적용 중... ('+(done+1)+'/'+total+')';
+        var req=base();req.fileName=item.fileName;req.base64=item.base64;
+        return post(req).then(function(d){ if(!d||!d.success)throw new Error(item.fileName+': '+(d&&d.error||'적용하지 못했습니다.')); done++; });
+      });
+    });
+    seq.then(function(){
+      btn.textContent='적용하기';pendingList=[];
+      $('v9-roster-body').innerHTML='<div class="v9-ok">✅ '+total+'개 파일을 적용했습니다.<br><small>최신 명렬을 다시 불러옵니다.</small></div>';
       btn.style.display='none';
       var rf=$('refresh-btn');if(rf)setTimeout(function(){rf.click();},400);
-    }).catch(function(e){btn.disabled=false;btn.textContent='적용하기';$('v9-roster-body').insertAdjacentHTML('beforeend','<div class="v9-err">'+esc(e.message||e)+'</div>');});
+    }).catch(function(e){btn.disabled=false;btn.textContent='적용하기';$('v9-roster-body').insertAdjacentHTML('beforeend','<div class="v9-err">'+esc(e.message||e)+' ('+done+'/'+total+' 적용됨)</div>');});
   }
 
   var css=document.createElement('style');
@@ -7261,7 +7307,8 @@ async function shareGijangApp(){
     '.v9-box{background:var(--surface,#fff);color:var(--text,#1f2937);border-radius:16px;width:min(560px,100%);padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.25)}.v9-box h3{margin:0 0 14px;font-size:18px}'+
     '.v9-file{font-size:12.5px;color:var(--text-soft,#6b7280);margin-bottom:10px}.v9-sum{width:100%;border-collapse:collapse;font-size:13.5px}.v9-sum th,.v9-sum td{border-bottom:1px solid var(--border,#e5e7eb);padding:9px 6px;text-align:left;vertical-align:top}.v9-sum th{width:56px;color:var(--accent-ink,#4338ca)}.v9-sum td.n{text-align:right;white-space:nowrap;font-weight:700}.v9-sum small{font-weight:500;color:var(--text-soft,#6b7280)}'+
     '.v9-note{font-size:12.5px;line-height:1.6;color:var(--text-soft,#6b7280);margin:12px 0 0}.v9-warn{font-size:12.5px;color:#b45309;background:#fef3c7;border-radius:8px;padding:8px 10px;margin:10px 0 0}'+
-    '.v9-err{color:#b91c1c;font-size:13px;margin-top:8px}.v9-ok{font-size:14px;line-height:1.7}.v9-busy{font-size:14px;color:var(--text-soft,#6b7280)}.v9-act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}';
+    '.v9-err{color:#b91c1c;font-size:13px;margin-top:8px}.v9-ok{font-size:14px;line-height:1.7}.v9-busy{font-size:14px;color:var(--text-soft,#6b7280)}.v9-act{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}'+
+    '#v9-roster-upload-btn.v9-drag-over{outline:2px dashed var(--accent,#2563eb);outline-offset:2px;background:rgba(37,99,235,.08)}';
   document.head.appendChild(css);
 
   function tick(){try{ensureUi();}catch(e){}}
@@ -7842,7 +7889,14 @@ async function shareGijangApp(){
         L.push('   HTTP '+pr.http+' · 길이 '+pr.len+' · school_ra '+(pr.school_ra?'있음':'없음'));
         L.push('   앞부분: '+(pr.peek||'(빈 화면)'));
         if(pr.frame){L.push('   프레임 → '+pr.frame);L.push('   프레임 HTTP '+pr.frameHttp+' · school_ra '+(pr.frameSchoolRa?'있음':'없음'));if(pr.framePeek)L.push('   프레임 앞부분: '+pr.framePeek);if(pr.frameError)L.push('   프레임오류: '+pr.frameError);}
+        if(pr.rawHead){L.push('   [HTML 시작]: '+pr.rawHead);}
         if(Array.isArray(pr.clues)&&pr.clues.length){L.push('   [페이지 단서]');pr.clues.forEach(function(c){L.push('     '+c);});}
+        if(Array.isArray(pr.scriptSrcs)&&pr.scriptSrcs.length){L.push('   [외부 JS 파일]');pr.scriptSrcs.forEach(function(sc){L.push('     '+sc);});}
+        if(Array.isArray(pr.scriptClues)){pr.scriptClues.forEach(function(sc){
+          L.push('   [JS] '+sc.url+' (HTTP '+(sc.http||'?')+', 길이 '+(sc.len||0)+', school_ra '+(sc.school_ra?'있음':'없음')+', sc_data '+(sc.sc_data?'있음':'없음')+')');
+          if(sc.error){L.push('     오류: '+sc.error);}
+          if(Array.isArray(sc.clues))sc.clues.forEach(function(c){L.push('       '+c);});
+        });}
       });}
       box.textContent=L.join('\n');
     }).catch(function(e){all.forEach(function(b){b.disabled=false;});box.textContent='진단 실패: '+((e&&e.message)||e);});
