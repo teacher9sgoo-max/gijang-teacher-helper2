@@ -7665,15 +7665,30 @@ async function shareGijangApp(){
   var rows=[];
 
   function ensureUi(){
-    var print=$('roster-print-btn');if(!print)return;
-    var b=$('v13-staff-upload-btn');
-    if(!b){
-      b=document.createElement('button');b.type='button';b.id='v13-staff-upload-btn';b.textContent='👥 교직원 명렬 올리기';
-      b.addEventListener('click',function(){openModal();});
+    // ① 명렬 보기 페이지의 버튼
+    var print=$('roster-print-btn');
+    if(print){
+      var b=$('v13-staff-upload-btn');
+      if(!b){
+        b=document.createElement('button');b.type='button';b.id='v13-staff-upload-btn';b.textContent='👥 교직원 명렬 올리기';
+        b.addEventListener('click',function(){openModal();});
+      }
+      b.className=print.className;
+      if(print.previousSibling!==b)print.parentNode.insertBefore(b,print);
+      b.style.display=isMaster()?'':'none';
     }
-    b.className=print.className;
-    if(print.previousSibling!==b)print.parentNode.insertBefore(b,print);
-    b.style.display=isMaster()?'':'none';
+    // ② 회원 명부 관리 페이지의 버튼 (같은 기능 — 올리면 계정 자동 생성)
+    var memAnchor=$('member-add-form');
+    if(memAnchor){
+      var mb=$('v13-staff-upload-btn-mem');
+      if(!mb){
+        mb=document.createElement('button');mb.type='button';mb.id='v13-staff-upload-btn-mem';mb.className='btn primary';
+        mb.textContent='👥 교직원 명렬 올려 계정 자동 생성 (초기 비번 1234)';mb.style.cssText='margin:0 0 14px;width:100%';
+        mb.addEventListener('click',function(){openModal();});
+        memAnchor.parentNode.insertBefore(mb,memAnchor);
+      }
+      mb.style.display=isMaster()?'':'none';
+    }
   }
 
   function openModal(){
@@ -7729,6 +7744,9 @@ async function shareGijangApp(){
         if(!d||!d.success)throw new Error(d&&d.error||'적용하지 못했습니다.');
         btn.style.display='none';$('v13-staff-wrap').style.display='none';
         msg('✅ '+(d.message||'적용했습니다.'));
+        // 회원 명부·권한 목록을 바로 새로고침해 방금 만든 계정이 보이게 합니다.
+        try{ if(typeof syncRemoteMemberList_==='function') syncRemoteMemberList_(); }catch(e){}
+        try{ if(typeof refreshMemberAccess==='function') refreshMemberAccess(); }catch(e){}
       }).catch(function(e){btn.disabled=false;btn.textContent='적용하기';msg((e&&e.message)||e,true);});
   }
 
